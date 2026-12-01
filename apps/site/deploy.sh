@@ -34,8 +34,7 @@ SITES=(
 )
 
 stage=$(mktemp -d "${TMPDIR:-/tmp}/dusk-sites.XXXXXX")
-# the committed build stays the full site; it is put back once a waitlist build has been staged
-trap 'rm -rf "$stage"; if [ "${RESTORE:-0}" = 1 ]; then node "$HERE/build-pages.mjs" "$DUSK_REPO" > /dev/null; fi' EXIT
+trap 'rm -rf "$stage"; if [ "${RESTORE:-0}" = 1 ]; then DUSK_WAITLIST_HOME=0 node "$HERE/build-pages.mjs" "$DUSK_REPO" > /dev/null; fi' EXIT
 [ -f "$INSTALLER" ] || { echo "error: installer not found at $INSTALLER" >&2; exit 1; }
 
 ran=0
@@ -44,7 +43,7 @@ for row in "${SITES[@]}"; do
   [ "$WHICH" = all ] || [ "$WHICH" = "$which" ] || continue
   # the pages and the legal drafts (docs/legal in the Dusk Bot repo) become the site's html
   [ "$waitlist" = 1 ] && RESTORE=1
-  DUSK_WAITLIST_HOME="$waitlist" node "$HERE/build-pages.mjs" "$DUSK_REPO"
+  DUSK_WAITLIST_HOME="$waitlist" bash "$HERE/build.sh" "$DUSK_REPO"
   # no deploy with a link, picture or anchor that leads nowhere
   node "$HERE/check-links.mjs"
   # no deploy with a sitemap address google would not index (a redirect, noindex, a thin or empty page)

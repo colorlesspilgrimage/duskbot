@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMobileSessions } from "../src/mobile.ts";
 import { createProxyHandler, type ProxyOptions } from "../src/proxy.ts";
 import { denyReason } from "../src/routes.ts";
-import { gzipTunnelReplies } from "../src/tunnel-gzip.ts";
+import { gzipTunnelReplies } from "../../../shared/tunnel-gzip.ts";
 
 const TOKEN = `dusk_sess_${"a".repeat(43)}`;
 const auth = { authorization: `Bearer ${TOKEN}` };

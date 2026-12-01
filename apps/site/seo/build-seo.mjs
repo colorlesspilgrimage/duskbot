@@ -69,7 +69,8 @@ export function buildSeo(ctx) {
     r.sources = [...(r.sources || []).filter((s) => s.url !== f.source), { label: `composio, ${f.name} toolkit (catalog version ${f.version})`, url: f.source, checked: f.fetched_at }];
   }
   const scenes = writeScenes(site, records);
-  const og6 = og6Cards(site);
+  const check = process.env.SEO_CHECK === '1';
+  const og6 = check ? () => ({ image: '/art/og.jpg' }) : og6Cards(site);
   const mode = config.cta.mode === 'auto' ? (downloads.released ? 'download' : 'waitlist') : config.cta.mode;
   // the waitlist link goes straight home when the waitlist is the home page; the page that sent people rides on the link's
   // data-dusk-source, never in its address (templates.mjs ctaLink)
@@ -108,7 +109,6 @@ export function buildSeo(ctx) {
   });
 
   // the gate: every non-draft page must pass, drafts only warn
-  const check = process.env.SEO_CHECK === '1';
   const { problems, warnings } = checkPages({ rendered, records, site, seoDir, TYPES, hubPages, scenes, check });
   // SEO_CHECK=1: report and stop, without writing any seo page (seo/check.mjs runs this for one or more records)
   if (check) {
@@ -123,14 +123,6 @@ export function buildSeo(ctx) {
   for (const w of warnings) console.warn(`seo warning: ${w}`);
   if (problems.length) throw new Error(`the seo quality gate failed:\n  ${problems.join('\n  ')}`);
 
-  // a page or hub that is not out must not be on disk either (a preview build, or a page set back to queued, leaves one)
-  const unwrite = (at) => { const file = path.join(site, at, 'index.html'); if (fs.existsSync(file)) { fs.rmSync(file); try { fs.rmdirSync(path.dirname(file)); } catch {} } };
-  for (const r of records) if (!r.built) unwrite(r.path);
-  // and addresses whose record is gone (a page rejected or removed after a preview build wrote it)
-  const rejectedFile = path.join(seoDir, 'action-rejected.json');
-  const gonePaths = [...JSON.parse(fs.readFileSync(path.join(seoDir, 'planned.json'), 'utf8')).paths, ...Object.keys(fs.existsSync(rejectedFile) ? JSON.parse(fs.readFileSync(rejectedFile, 'utf8')).paths : {})];
-  for (const at of gonePaths) if (!byPath.has(at)) unwrite(at);
-  for (const h of Object.values(HUBS)) if (!hubs.some((x) => x.at === h.at)) unwrite(h.at);
   for (const { r, html } of rendered) if (r.built) write(r.path, html, { index: r.indexable, group: r.state.cohort, lastmodKey: hash(JSON.stringify({ ...r, state: undefined, alt: undefined })) });
   for (const { h, html, pages } of hubPages) write(h.at, html, { index: hubIndexable(pages, h), group: 'hubs' });
 

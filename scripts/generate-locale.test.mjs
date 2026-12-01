@@ -11,6 +11,7 @@ import {
   registerExamples,
   checkCatalogs,
   main,
+  readSourceHashes,
   recordSourceHashes,
   modelInvocation,
   normalizeLocaleCode,
@@ -232,21 +233,36 @@ describe("locale catalogs on disk", () => {
     quietly(() => recordSourceHashes(directory));
 
     expect(readHashes(directory)).toEqual({
-      version: 1,
-      locales: {
-        de: { first: staleHash, second: sourceHash("Two"), added: sourceHash("New") },
-        ja: { second: sourceHash("Two") },
+      version: 2,
+      locales: ["de", "ja"],
+      keys: {
+        first: [[staleHash, "de"]],
+        second: [[sourceHash("Two"), "de", "ja"]],
+        added: [[sourceHash("New"), "de"]],
       },
     });
-    expect(Object.keys(readHashes(directory).locales.de)).toEqual(["first", "second", "added"]);
-    expect(readFileSync(join(directory, "source-hashes.json"), "utf8")).toBe(
-      `${JSON.stringify(readHashes(directory), null, 2)}\n`,
-    );
     expect(() => quietly(() => checkCatalogs(directory))).toThrow("de.json: first: English source changed");
 
     const recorded = readFileSync(join(directory, "source-hashes.json"), "utf8");
     quietly(() => recordSourceHashes(directory));
     expect(readFileSync(join(directory, "source-hashes.json"), "utf8")).toBe(recorded);
+  });
+
+  it("preserves different hashes of the same source key", () => {
+    const older = sourceHash("Old wording");
+    const newer = sourceHash("New wording");
+    const directory = locales({
+      en: { item: "New wording" },
+      catalogs: { de: { item: "Alt" }, fr: { item: "Nouveau" }, es: { item: "Nuevo" } },
+      hashes: { de: { item: older }, fr: { item: newer }, es: { item: newer } },
+    });
+
+    quietly(() => recordSourceHashes(directory));
+    expect(readHashes(directory).keys.item).toEqual([[older, "de"], [newer, "fr", "es"]]);
+    expect(readSourceHashes(directory).locales).toEqual({
+      de: { item: older }, fr: { item: newer }, es: { item: newer },
+    });
+    expect(() => quietly(() => checkCatalogs(directory))).toThrow("de.json: item: English source changed");
   });
 
   it("--record-hashes refuses to record an invalid catalog", () => {
@@ -298,7 +314,7 @@ describe("--record-hashes in a git checkout", () => {
     }
   };
   const hashesOf = (directory, code) =>
-    JSON.parse(readFileSync(join(directory, "source-hashes.json"), "utf8")).locales[code];
+    readSourceHashes(directory).locales[code];
 
   it("hashes the English a translation was written against, so English changed since then is stale", () => {
     const { directory, commit } = repository();

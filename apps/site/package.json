@@ -6,6 +6,11 @@
   "engines": {
     "node": ">=22"
   },
+  "scripts": {
+    "build": "bash build.sh",
+    "preview": "node server.js landing",
+    "test": "node --test *.node-test.mjs seo/test/seo.test.mjs"
+  },
   "dependencies": {
     "mongodb": "^7.8.0"
   }

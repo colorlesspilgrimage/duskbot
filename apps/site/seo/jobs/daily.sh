@@ -14,12 +14,14 @@ cd "${DUSK_SEO_REPO:?set DUSK_SEO_REPO to the dusk bot checkout}/apps/site"
 git pull --rebase --autostash --quiet
 node seo/jobs/release.mjs --apply || { echo "gate is red (or the job failed): nothing released, see above"; }
 if ! git diff --quiet -- seo/release.json; then
-  node build-pages.mjs "${DUSK_REPO:?set DUSK_REPO to the dusk bot checkout}"
+  bash build.sh "${DUSK_REPO:?set DUSK_REPO to the dusk bot checkout}"
   node check-links.mjs
-  git add seo/release.json seo/lastmod.json public/landing
+  git add seo/release.json seo/lastmod.json
   git commit --quiet -m "seo: release $(date +%F) slice"
   git push --quiet
   if [ -n "${DUSK_SEO_DEPLOY:-}" ]; then bash -c "$DUSK_SEO_DEPLOY"; sleep 20; fi
+elif [ -n "${DUSK_SEO_DEPLOY:-}" ] || [ "${DUSK_SEO_SITE_IS_LIVE:-0}" = 1 ]; then
+  DUSK_SITE_RECORD_LASTMOD=0 bash build.sh "${DUSK_REPO:?set DUSK_REPO to the dusk bot checkout}"
 fi
 if [ -n "${DUSK_SEO_DEPLOY:-}" ] || [ "${DUSK_SEO_SITE_IS_LIVE:-0}" = 1 ]; then
   node seo/jobs/indexnow.mjs --send

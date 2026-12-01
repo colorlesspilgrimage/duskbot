@@ -1,0 +1,52 @@
+name: Site build
+
+on:
+  pull_request:
+    paths:
+      - 'apps/site/**'
+      - 'apps/dashboard/tracker/dusk.js'
+      - 'apps/dashboard/server/email/desktop-link.ts'
+      - 'docs/legal/**'
+      - 'LICENSE'
+      - '.github/workflows/site-build.yml'
+  push:
+    branches: [main, dev]
+    paths:
+      - 'apps/site/**'
+      - 'apps/dashboard/tracker/dusk.js'
+      - 'apps/dashboard/server/email/desktop-link.ts'
+      - 'docs/legal/**'
+      - 'LICENSE'
+      - '.github/workflows/site-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install artwork renderer
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dusk-site-python"
+          "$RUNNER_TEMP/dusk-site-python/bin/pip" install -r apps/site/requirements-art.txt
+          "$RUNNER_TEMP/dusk-site-python/bin/python" -m playwright install --with-deps chromium --only-shell
+      - name: Build and verify site
+        run: |
+          DUSK_SITE_PYTHON="$RUNNER_TEMP/dusk-site-python/bin/python" DUSK_SITE_RECORD_LASTMOD=0 bash apps/site/build.sh
+          npm --prefix apps/site test
+          node apps/site/check-links.mjs
+          node apps/site/check-index.mjs
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dusk-site
+          path: apps/site/public/landing
+          include-hidden-files: true
+          if-no-files-found: error

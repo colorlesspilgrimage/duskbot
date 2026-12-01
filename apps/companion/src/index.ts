@@ -29,7 +29,7 @@ import {
 import { notifyDeviceRevoked } from "./harness-notice.ts";
 import { createProxyHandler } from "./proxy.ts";
 import { companionOriginSocket, listenCompanionOrigin } from "./origin.ts";
-import { gzipTunnelReplies } from "./tunnel-gzip.ts";
+import { gzipTunnelReplies } from "../../../shared/tunnel-gzip.ts";
 import { normalizedPhoneSecretPublicKey } from "./phone-secret-key.ts";
 import { machineNameFromConfig } from "./machine-name.ts";
 

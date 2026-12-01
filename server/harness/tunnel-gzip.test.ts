@@ -7,7 +7,7 @@ import { gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { json } from "./http.ts";
-import { acceptsGzip, GZIP_MIN_BYTES, gzipCandidate, gzipTunnelReplies, varyOnEncoding } from "./tunnel-gzip.ts";
+import { acceptsGzip, GZIP_MIN_BYTES, gzipCandidate, gzipTunnelReplies, varyOnEncoding } from "../../shared/tunnel-gzip.ts";
 
 const LARGE = { messages: Array.from({ length: 200 }, (_, i) => ({ id: `m${i}`, text: `message ${i} — ünïcode 😀` })) };
 const SMALL = { ok: true };
