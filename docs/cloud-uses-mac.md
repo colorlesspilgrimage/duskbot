@@ -167,6 +167,16 @@ poll is a background path.
 Security invariant: the cloud's `dashboard-link.json` must stay unreadable to bot turns, as it already must for the
 Admin link; a bot that could read it could sign jobs.
 
+## Linux
+
+A Linux desktop serves the same tools; they keep their `mac_` names. The app sends `platform=linux` in its poll and
+the cloud words what a bot reads for it (`forPlatform` in `server/mac-control/instructions.ts`): computer instead of
+Mac, bash instead of zsh, computer control instead of Accessibility and Screen Recording. `mac_open` opens a file,
+folder or link with `xdg-open` and does not start apps (`mac_exec` does). Dialogs and Settings say "computer"
+(`electron/computer-platform.mjs`, the `{device}` word). The screen goes through the Linux computer-control runtime
+(`electron/cua-linux-runtime.cjs`) and is offered only while it is on; approval cards use English "computer" wording
+only for an English owner.
+
 ## Releases
 
 - **Desktop app**: the screen switch, its confirm, the driver client and the indicator; the Settings rows' bridge, the poller, sealing, rules, executor (`mac_download`, stoppable

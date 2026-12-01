@@ -35,7 +35,7 @@ test("the log line names the command or the paths, never what is written", () =>
 test("exec, write, read, list and open run on this computer and each is logged", MAC_ONLY, async (t) => {
   const home = scratchHome(t);
   const opened = [];
-  const execute = createMacExecutor({ home, shell: "/bin/sh", opener: async (args) => { opened.push(args); } });
+  const execute = createMacExecutor({ home, shell: "/bin/sh", platform: "darwin", opener: async (args) => { opened.push(args); } });
 
   const ran = await execute(job("mac_exec", { command: "echo hello from $PWD; echo oops >&2; exit 3" }));
   assert.equal(ran.ok, true);
@@ -151,8 +151,17 @@ test("a screenshot comes back as an image", async (t) => {
   assert.deepEqual(await execute(job("mac_screenshot")), { ok: true, result: { text: "screenshot of the main screen", image: { data: "AAAA", mimeType: "image/jpeg" } } });
 });
 
-test("only a Mac serves the Mac tools: they run zsh, open and screencapture, and the bots are told it is a Mac", () => {
+test("only a Mac or a Linux computer serves the cloud tools", () => {
   assert.equal(servesMacJobs("darwin"), true);
+  assert.equal(servesMacJobs("linux"), true);
   assert.equal(servesMacJobs("win32"), false);
-  assert.equal(servesMacJobs("linux"), false);
+});
+
+test("on Linux a link or file opens with xdg-open, an app does not", async (t) => {
+  const opened = [];
+  const execute = createMacExecutor({ home: scratchHome(t), platform: "linux", opener: async (args) => { opened.push(args); } });
+  assert.equal((await execute(job("mac_open", { target: "https://example.com" }))).ok, true);
+  const app = await execute(job("mac_open", { target: "firefox" }));
+  assert.equal(app.ok, false);
+  assert.deepEqual(opened, [["https://example.com"]]);
 });
