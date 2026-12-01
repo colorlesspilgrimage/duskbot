@@ -8,6 +8,7 @@ import path from "node:path";
 const PROFILES = {
   darwin: {
     shell: "/bin/zsh",
+    zipFolder: "ditto -c -k --keepParent",
     opener: { file: "/usr/bin/open", opensApps: true },
     logDir: (home) => path.join(home, "Library", "Logs", "Dusk Bot"),
     screenshots: [
@@ -17,6 +18,7 @@ const PROFILES = {
   },
   linux: {
     shell: "/bin/bash",
+    zipFolder: "zip -r",
     opener: { file: "xdg-open", opensApps: false },
     logDir: (home, env) => path.join(env.XDG_STATE_HOME || path.join(home, ".local", "state"), "dusk-bot"),
     // Wayland first (grim), then X11; each is tried in order and the first one installed wins
@@ -32,4 +34,7 @@ const PROFILES = {
 
 export const computerProfile = (platform = process.platform) => PROFILES[platform] ?? null;
 
-export const servesComputerJobs = (platform = process.platform) => platform in PROFILES;
+/** What the person calls this machine in dialogs and in what a bot is told. */
+export const deviceName = (platform = process.platform) => (platform === "darwin" ? "Mac" : "computer");
+
+export const servesComputerJobs =(platform = process.platform) => platform in PROFILES;

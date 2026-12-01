@@ -18,10 +18,18 @@ export const MAC_PROMPT =
   "Everything you do on the Mac shows in the chat. If it is offline the tool says so; tell the person to open dusk bot on the Mac.";
 
 /** What the person's Mac told its cloud: whether each action asks first, and the folders it is limited to (none: all). */
-export interface CloudMacLimits { mode: "auto" | "ask" | "never"; limited: boolean; folders: string[]; screen?: boolean; screenAccess?: boolean }
+export interface CloudMacLimits { mode: "auto" | "ask" | "never"; limited: boolean; folders: string[]; screen?: boolean; screenAccess?: boolean; platform?: string }
+
+/** The tools keep their mac_ names on every platform; only the words a bot reads follow the computer it is linked to. */
+export function forPlatform(text: string, platform?: string): string {
+  return platform === "linux" ? text.replace(/\bMac\b/g, "computer").replace(/\bzsh\b/g, "bash") : text;
+}
+
+const CLOUD_LINUX_NO_SCREEN_PROMPT = "You cannot see or use the computer's screen: it only runs commands, files and links. When a task needs the screen, say so in one sentence.";
 
 /** What the bot may do on the Mac's screen: its driver's tools as mac_<tool>, or the one line on how to allow it. */
-function cloudMacScreen({ screen, screenAccess }: CloudMacLimits): string {
+function cloudMacScreen({ screen, screenAccess, platform }: CloudMacLimits): string {
+  if (platform === "linux" && !screen && !screenAccess) return CLOUD_LINUX_NO_SCREEN_PROMPT;
   return screen ? CLOUD_MAC_SCREEN_PROMPT : screenAccess ? CLOUD_MAC_SCREEN_ACCESS_PROMPT : CLOUD_MAC_NO_SCREEN_PROMPT;
 }
 
@@ -56,21 +64,23 @@ function cloudMacLimits({ mode, limited, folders }: CloudMacLimits): string {
 
 /** A dusk cloud's version: the person's own opt-in limits, if any, and the Mac's screen when they allow it. */
 export function cloudMacInstructions(limits: CloudMacLimits): string {
-  return ["The mac_ tools reach the person's own Mac through the dusk bot app on it, as the person: mac_exec runs a shell command (zsh), " +
-    "mac_download saves a file from a link onto the Mac (into ~/Downloads by default), mac_read_file, mac_write_file and mac_list work with its files, mac_send_file brings a file from the Mac into your own files (then attach it to send it), and mac_open opens an app, a link or a file there.",
+  const opens = limits.platform === "linux" ? "mac_open opens a link or a file there (an app is started with mac_exec)." : "mac_open opens an app, a link or a file there.";
+  return forPlatform(["The mac_ tools reach the person's own Mac through the dusk bot app on it, as the person: mac_exec runs a shell command (zsh), " +
+    `mac_download saves a file from a link onto the Mac (into ~/Downloads by default), mac_read_file, mac_write_file and mac_list work with its files, mac_send_file brings a file from the Mac into your own files (then attach it to send it), and ${opens}`,
   cloudMacLimits(limits),
   limits.screen ? "The mac_ screen tools are the computer-control tools of the Mac itself; prefer pid and window_id targets and background delivery." : "",
-  "If the Mac is offline the tool says so: ask the person to open dusk bot on it. A mac_exec that timed out may still have changed things; check before repeating it."].filter(Boolean).join(" ");
+  "If the Mac is offline the tool says so: ask the person to open dusk bot on it. A mac_exec that timed out may still have changed things; check before repeating it."].filter(Boolean).join(" "), limits.platform);
 }
 
 export function cloudMacPrompt(limits: CloudMacLimits): string {
-  return [" You can also work on the person's own Mac, not only in your cloud: the mac_ tools (mcp__device__mac_exec, mac_download, mac_read_file, mac_write_file, mac_list, mac_open, mac_send_file) " +
+  const opens = limits.platform === "linux" ? "open a link or a file" : "open an app or a link";
+  return forPlatform([" You can also work on the person's own Mac, not only in your cloud: the mac_ tools (mcp__device__mac_exec, mac_download, mac_read_file, mac_write_file, mac_list, mac_open, mac_send_file) " +
     "act on it through the dusk bot app there, so never say you have no access to their Mac. Use it when the person asks for something on their Mac: run a terminal command or a CLI, " +
-    "download a file into their Downloads, open an app or a link, or read and change their files. Your cloud and the Mac are different computers that share no folders: " +
+    `download a file into their Downloads, ${opens}, or read and change their files. Your cloud and the Mac are different computers that share no folders: ` +
     "to send the person a file from their Mac, bring it over with mac_send_file and attach the path it returns; to put one of your files on the Mac, write it there with mac_write_file.",
   cloudMacLimits(limits),
   cloudMacScreen(limits),
-  "Everything you do on the Mac shows in the chat. If it is offline the tool says so; tell the person to open dusk bot on the Mac."].filter(Boolean).join(" ");
+  "Everything you do on the Mac shows in the chat. If it is offline the tool says so; tell the person to open dusk bot on the Mac."].filter(Boolean).join(" "), limits.platform);
 }
 
 /** A dusk cloud whose owner has not let it use their Mac yet: the bot says how instead of saying it has no access. */

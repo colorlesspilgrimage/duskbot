@@ -14,6 +14,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 
 import { isCloudMacMode, macApprovalReason, SCREEN_INPUTS, SCREEN_PAGE_READS, screenReadOutside } from "./cloud-mac-risk.mjs";
+import { deviceName } from "./computer-platform.mjs";
 import { createMacControlHost } from "./mac-control.mjs";
 import { createMacExecutor, folderName, jobSummary, macLogFile, resolveMacPath } from "./mac-control-tools.mjs";
 import { screenOutcome } from "./cloud-screen.mjs";
@@ -120,7 +121,8 @@ export const defaultCwd = (folders) => (folders ? folders[0] ?? DEFAULT_CWD : "~
 /** Why this Mac will not run a cloud job, or null; fills in the defaults it checked (list, cwd, download folder).
  * `folders`: null when not limited; `mode`: what must have been allowed on a card (cloud-mac-risk.mjs). */
 export async function cloudJobRefusal(job, { folders = null, mode = "auto", home = homedir() }) {
-  if (!CLOUD_MAC_TOOLS.includes(job?.tool)) return "This Mac does not let cloud bots do that.";
+  const device = deviceName();
+  if (!CLOUD_MAC_TOOLS.includes(job?.tool)) return `This ${device} does not let cloud bots do that.`;
   const a = job.arguments ?? (job.arguments = {});
   const reason = macApprovalReason(mode, job.tool, a, home);
   if (reason && job.approved !== true) return `This ${reason}, so the person must allow it on a card first; it did not run.`;
@@ -128,7 +130,7 @@ export async function cloudJobRefusal(job, { folders = null, mode = "auto", home
   if (job.tool === "mac_download") a.to ??= "~/Downloads/";
   if (job.tool === "mac_list") a.path ??= folders?.[0] ?? "~";
   if (!folders) return null;
-  const outside = (where) => `${where} is outside the folders the person limited this Mac to (${folders.join(", ")}). Ask them to add a folder in Settings, or use one of these.`;
+  const outside = (where) => `${where} is outside the folders the person limited this ${device} to (${folders.join(", ")}). Ask them to add a folder in Settings, or use one of these.`;
   const check = async (value) => ((await insideFolders(value, folders, home)) ? null : outside(String(value)));
   switch (job.tool) {
     case "mac_list":
@@ -143,14 +145,14 @@ export async function cloudJobRefusal(job, { folders = null, mode = "auto", home
     case "mac_open": {
       const target = String(a.target ?? "").trim();
       const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(target)?.[0]?.toLowerCase();
-      if (scheme && !target.startsWith("/")) return OPEN_SCHEMES.has(scheme) ? null : `This Mac only opens https, http and mailto links for cloud bots, not ${scheme}.`;
+      if (scheme && !target.startsWith("/")) return OPEN_SCHEMES.has(scheme) ? null : `This ${device} only opens https, http and mailto links for cloud bots, not ${scheme}.`;
       const file = resolveMacPath(target, home);
       const exists = await fsp.stat(file).then(() => true, () => false);
-      if (exists || a.app) return exists ? check(target) : `${target} is not on this Mac.`;
-      return /[/\\]/.test(target) ? `${target} is not on this Mac.` : null;
+      if (exists || a.app) return exists ? check(target) : `${target} is not on this ${device}.`;
+      return /[/\\]/.test(target) ? `${target} is not on this ${device}.` : null;
     }
     default:
-      return "This Mac does not let cloud bots do that.";
+      return `This ${device} does not let cloud bots do that.`;
   }
 }
 
@@ -224,6 +226,7 @@ const SCREEN_JOBS = new Set(["mac_screen", "mac_screen_tools", "mac_screen_acces
 
 export function createCloudMac(deps) {
   const home = deps.home ?? homedir();
+  const device = deviceName();
   const now = deps.now ?? Date.now;
   const log = deps.log ?? (() => {});
   const saved = readPrefs(deps.prefs, deps.log ?? (() => {}));
@@ -244,7 +247,7 @@ export function createCloudMac(deps) {
     const cloud = !place.origin ? "none" : !place.awake ? "asleep" : refused ? "refused" : now() - lastOkAt < CONNECTED_MS ? "connected" : "connecting";
     const problem = !enabled ? null
       : cloud === "none" ? "You have no dusk cloud on this account yet."
-        : cloud === "asleep" ? "Your dusk cloud is asleep; it reaches this Mac again once it wakes."
+        : cloud === "asleep" ? `Your dusk cloud is asleep; it reaches this ${device} again once it wakes.`
           : cloud === "refused" ? refused : null;
     const screenReady = deps.screen?.available() === true;
     const onScreen = [...busy.values()].find((entry) => entry.work.tool === "mac_screen")?.work.bot
@@ -316,7 +319,7 @@ export function createCloudMac(deps) {
   }
 
   async function run(job, io) {
-    if (!enabled) { await audit(job, "switched off"); return { ok: false, error: "The person turned off cloud bots on this Mac. It did not run." }; }
+    if (!enabled) { await audit(job, "switched off"); return { ok: false, error: `The person turned off cloud bots on this ${device}. It did not run.` }; }
     if (SCREEN_JOBS.has(job?.tool)) return runScreen(job);
     const refusal = await cloudJobRefusal(job, { folders: limit(), mode, home });
     if (refusal) { await audit(job, refusal); return { ok: false, error: refusal }; }
@@ -337,7 +340,7 @@ export function createCloudMac(deps) {
     open: (body) => seal.open(body?.sealed, linkKey),
     state: (state, why) => {
       if (state === "connected") { lastOkAt = now(); if (refused) { refused = null; changed(); } }
-      else if (state === "refused") { refused = why || "Your dusk cloud does not take this Mac's work yet; it may need an update."; changed(); }
+      else if (state === "refused") { refused = why || `Your dusk cloud does not take this ${device}'s work yet; it may need an update.`; changed(); }
     },
   });
 
@@ -357,7 +360,7 @@ export function createCloudMac(deps) {
       const key = await deps.linkKey().catch(() => null);
       if (keyOrigin !== target) return;
       if (isLinkKey(key)) { linkKey = key; refused = null; }
-      else refused = "Your dusk cloud needs an update before it can use this Mac.";
+      else refused = `Your dusk cloud needs an update before it can use this ${device}.`;
       changed();
     }
     if (origin && origin !== target) {

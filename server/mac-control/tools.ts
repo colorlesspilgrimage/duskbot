@@ -4,6 +4,7 @@ import type { ValidateFunction } from "ajv";
 import { CLOUD_MAC_TOOL_NAMES } from "../../shared/cloud-mac.ts";
 import { MAC_TOOL_NAMES, type MacToolName } from "../../shared/mac-control.ts";
 import { compileToolSchema, schemaProblems } from "../mcp-schema-validator.ts";
+import { forPlatform } from "./instructions.ts";
 
 export const MAC_EXEC_DEFAULT_SECONDS = 120;
 export const MAC_EXEC_MAX_SECONDS = 600;
@@ -66,6 +67,14 @@ const tools: MacTool[] = [
 export const MAC_TOOLS: ReadonlyArray<MacTool> = MAC_TOOL_NAMES.map((name) => tools.find((entry) => entry.name === name)!);
 /** A dusk cloud's catalog, in CLOUD_MAC_TOOL_NAMES order. */
 export const CLOUD_MAC_TOOLS: ReadonlyArray<MacTool> = CLOUD_MAC_TOOL_NAMES.map((name) => tools.find((entry) => entry.name === name)!);
+
+const LINUX_OPEN = "Open something on the computer as a double click would: a file or folder, or a link (https, mailto, ...). It does not start apps: use mac_exec for that.";
+
+/** The catalog as the linked computer's bot should read it; the names and schemas do not change. */
+export function toolsFor(platform: string | undefined, catalog: ReadonlyArray<MacTool>): ReadonlyArray<MacTool> {
+  if (platform !== "linux") return catalog;
+  return catalog.map((entry) => ({ ...entry, description: entry.name === "mac_open" ? LINUX_OPEN : forPlatform(entry.description, platform) }));
+}
 
 let validators: Map<string, ValidateFunction> | undefined;
 

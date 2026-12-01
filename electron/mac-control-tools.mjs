@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { computerProfile, servesComputerJobs } from "./computer-platform.mjs";
+import { computerProfile, deviceName, servesComputerJobs } from "./computer-platform.mjs";
 
 export const OUTPUT_TAIL = 200 * 1024;
 const READ_MAX = 262_144;
@@ -133,6 +133,7 @@ export function jobSummary(job) {
 export function createMacExecutor(options = {}) {
   const home = options.home ?? homedir();
   const profile = computerProfile(options.platform);
+  const device = deviceName(options.platform);
   const logFile = macLogFile(home);
   const at = (value) => resolveMacPath(value, home);
   let logReady = null;
@@ -154,7 +155,7 @@ export function createMacExecutor(options = {}) {
       if (!(await exists(cwd))?.isDirectory()) throw new Error(`${cwd} is not a folder`);
       const seconds = Number.isInteger(a.timeoutSeconds) ? a.timeoutSeconds : 120;
       const result = await runShell(String(a.command), { cwd, timeoutMs: seconds * 1000, shell: options.shell, spawnImpl: options.spawnImpl, signal });
-      const head = result.stopped ? "stopped on the Mac by the person (it may have changed things already); output so far:"
+      const head = result.stopped ? `stopped on the ${device} by the person (it may have changed things already); output so far:`
         : result.timedOut ? `stopped after ${seconds} s (it may have changed things already); output so far:` : `exit code ${result.code}`;
       return { text: `${head}${result.cut ? " (last 200 KB of output)" : ""}\n${result.output}` };
     },
@@ -236,8 +237,8 @@ export function createMacExecutor(options = {}) {
     async mac_send_file(a) {
       const file = at(a.path);
       const info = await exists(file);
-      if (!info) throw new Error(`there is no ${file} on this Mac`);
-      if (!info.isFile()) throw new Error(`${file} is a folder; zip it with mac_exec first (ditto -c -k --keepParent) and send the zip`);
+      if (!info) throw new Error(`there is no ${file} on this ${device}`);
+      if (!info.isFile()) throw new Error(`${file} is a folder; zip it with mac_exec first (${profile.zipFolder}) and send the zip`);
       if (info.size > SEND_MAX) throw new Error(`${file} is ${Math.ceil(info.size / 1024 / 1024)} MB, over the ${SEND_MAX / 1024 / 1024} MB a cloud bot can bring over`);
       const data = (await fsp.readFile(file)).toString("base64");
       return { text: `sent ${info.size} bytes of ${file}`, file: { name: path.basename(file), data } };
@@ -278,7 +279,7 @@ export function createMacExecutor(options = {}) {
         outcome = { ok: true, result: { text: `saved ${size} bytes to ${file}` } };
       } else {
         const tool = tools[job.tool];
-        if (!tool) throw new Error(`this Mac app does not know ${job.tool}; update dusk bot on the Mac`);
+        if (!tool) throw new Error(`this ${device} app does not know ${job.tool}; update dusk bot on the ${device}`);
         outcome = { ok: true, result: await tool(job.arguments ?? {}, { signal }) };
       }
     } catch (error) {

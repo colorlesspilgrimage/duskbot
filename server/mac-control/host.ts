@@ -24,7 +24,7 @@ import { isMacSealKey, openMacOutcome, readLinkSigningKey, sealMacJob } from "./
 import { localComputerRelay } from "../local-computer-guidance.ts";
 import type { ChildCalls } from "../mcp-bridge.ts";
 import { maybeScreenTool, SCREEN_ACCESS_TOOL, screenCatalog, screenResult, withoutMacFileOutputs, type ScreenCatalog } from "./screen.ts";
-import { CLOUD_MAC_TOOLS, MAC_TOOLS, macErrorResult, macJobTimeoutMs, macToolCallProblem, type MacToolResult } from "./tools.ts";
+import { CLOUD_MAC_TOOLS, MAC_TOOLS, macErrorResult, macJobTimeoutMs, macToolCallProblem, toolsFor, type MacToolResult } from "./tools.ts";
 
 type Turn = { botId: string; threadId: string; generation: string };
 type MacBot = { id: string; name: string; macControl?: boolean };
@@ -318,7 +318,7 @@ export function createMacControl(deps: MacControlDeps) {
         const platform = url.searchParams.get("platform");
         policy = { mode: isCloudMacMode(mode) ? mode : "auto", home: /^\/[^\0]{1,1023}$/.test(home) ? home.replace(/\/+$/, "") : "", limited: folders.length > 0, folders,
           cwd: (url.searchParams.get("cwd") ?? "").trim().slice(0, 1024) || "~", screen: url.searchParams.get("screen") === "1", screenAccess: url.searchParams.get("screen") === "grant",
-          platform: platform === "win32" ? "win32" : "darwin", driver: (url.searchParams.get("driver") ?? "").trim().slice(0, 40) };
+          platform: platform === "win32" || platform === "linux" ? platform : "darwin", driver: (url.searchParams.get("driver") ?? "").trim().slice(0, 40) };
         if (!policy.screen) screen = null;
         void listScreen();
       }
@@ -376,7 +376,7 @@ export function createMacControl(deps: MacControlDeps) {
       cloud && deps.offered() && !available() && deps.enabled() && bot.macControl !== false && deps.turnOwner(turn) !== null ? CLOUD_MAC_UNLINKED_PROMPT : "" }),
     /** The bot settings preview: the Mac as the owner's own turn would see it. */
     previewPart: (bot: MacBot): PromptPart => ({ id: "mac", label: "Your Mac", text: available() && deps.enabled() && bot.macControl !== false ? prompt() : "" }),
-    tools: (turn: Turn) => (allowed(deps.bot(turn.botId), turn) === null ? [...catalog, ...screenTools()] : []),
+    tools: (turn: Turn) => (allowed(deps.bot(turn.botId), turn) === null ? [...toolsFor(policy.platform, catalog), ...screenTools()] : []),
     /** The Mac's screen tools, once it has listed them (a moment after it starts polling with its screen allowed). */
     screenReady: () => (listing ? Promise.race([listing, new Promise<void>((resolve) => setTimeout(resolve, 5_000).unref())]) : Promise.resolve()),
     instructions: () => (cloud ? cloudMacInstructions(limits()) : MAC_INSTRUCTIONS),
