@@ -52,7 +52,7 @@ export const appliedTextScale = () => current;
 /** WebKit resolves the `-apple-system-body` font to the size the Larger Text setting asks for. */
 function systemBodyPx(): number {
   const probe = document.createElement("span");
-  probe.style.cssText = "font:-apple-system-body;position:absolute;visibility:hidden;pointer-events:none";
+  probe.style.cssText = "font:-apple-system-body;-webkit-text-size-adjust:100%;position:absolute;visibility:hidden;pointer-events:none";
   probe.textContent = "M";
   document.body.append(probe);
   const size = Number.parseFloat(getComputedStyle(probe).fontSize);
@@ -69,6 +69,8 @@ function zoomPage(percent: number): void {
  * changed outside it, and whenever the picked size changes. Returns the stop. */
 export function followSystemTextSize(platform: Pick<MobilePlatform, "kind" | "onResume">, measure: () => number = systemBodyPx, zoom: (percent: number) => void = zoomPage): () => void {
   const apply = () => {
+    // the page's own zoom inflates what the probe reads, so measure at 100% or each resume compounds the last zoom
+    if (platform.kind === "ios" && readTextSize() === "system") zoom(100);
     current = textScale(readTextSize(), platform.kind, measure);
     zoom(Math.round(current * 100));
     window.dispatchEvent(new Event("dusk:text-scale"));

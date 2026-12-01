@@ -46,8 +46,9 @@ function profiles(): Record<string, Profile> {
   for (const name of ["skills+voice", "skills+voice+non-chief"]) {
     all[`${name}+cloud-home`] = { env: { ...all[name]!.env, DUSK_CLOUD_HOME: "1" } };
   }
-  // Research is on only with a treg key or a Cloud plan and the bot's switch; the fullest profile carries it.
-  all["skills+voice+x"] = { env: { ...all["skills+voice"]!.env, DUSK_X_RESEARCH: "1", DUSK_RESEARCH: "1" } };
+  // Research is on only with a treg key or a Cloud plan and the bot's switch, Artifacts only with DUSK_ARTIFACTS=1; the
+  // fullest profile carries both, and every other profile is a release's, with Artifacts off.
+  all["skills+voice+x"] = { env: { ...all["skills+voice"]!.env, DUSK_X_RESEARCH: "1", DUSK_RESEARCH: "1", DUSK_ARTIFACTS: "1" } };
   // A Team Cloud mounts message_person, and an engine with no file tools read_skill; the fullest profile carries both.
   all["skills+voice+x+team"] = { env: { ...all["skills+voice+x"]!.env, DUSK_TEAM_PEOPLE: "1", DUSK_SKILL_READER: "1" } };
   // An engine with no file tools (an OpenAI-compatible API engine) loads skills with read_skill.
@@ -71,6 +72,7 @@ const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_stat
 const DUSK_TOOLS = ["list_unread_notifications", "mark_notifications_read"];
 /** Dusk's tools may make its list at most this much longer than the same Chief's without them. */
 const DUSK_ADDS = 0.02;
+const ARTIFACT_TOOLS = ["create_artifact", "update_artifact", "list_artifacts"];
 const RESEARCH_TOOLS = ["web_search_many", "x_search", "research_search", "research_endpoint", "research_call"];
 /** The fullest profile, checked in whole; every other one is pinned by tool names, bytes and sha256. */
 const FULL = "skills+voice+x+team";
@@ -231,6 +233,16 @@ describe("agents proxy tools/list golden", () => {
     }
   });
 
+  it("lists the artifact tools only where DUSK_ARTIFACTS is 1, after the document tools", () => {
+    for (const [name, profile] of Object.entries(PROFILES)) {
+      const names = toolsOf(wires[name]!).map((tool) => tool.name);
+      const on = profile.env.DUSK_ARTIFACTS === "1";
+      expect(names.filter((tool) => ARTIFACT_TOOLS.includes(tool)), name).toEqual(on ? ARTIFACT_TOOLS : []);
+      if (on) expect(names.indexOf("create_artifact"), name).toBeGreaterThan(names.indexOf("create_document"));
+    }
+    expect(Object.values(PROFILES).filter((profile) => profile.env.DUSK_ARTIFACTS !== "1").length).toBeGreaterThan(0);
+  });
+
   it("mounts message_person everywhere: every plan's bots can reach the person's Inbox", () => {
     const names = (wire: string) => toolsOf(wire).map((tool) => tool.name);
     for (const name of Object.keys(PROFILES)) expect(names(wires[name]!), name).toContain("message_person");
@@ -311,7 +323,8 @@ describe("agents proxy tools/list golden", () => {
     expect(switchedOn).toHaveLength(1);
     for (const name of switchedOn) {
       const without = toolsOf(wires[name.slice(0, -"+x".length)]!).map((tool) => tool.name);
-      expect(toolsOf(wires[name]!).map((tool) => tool.name).filter((tool) => !RESEARCH_TOOLS.includes(tool))).toEqual(without);
+      // the fullest profiles also turn Artifacts on, which the test above covers
+      expect(toolsOf(wires[name]!).map((tool) => tool.name).filter((tool) => !RESEARCH_TOOLS.includes(tool) && !ARTIFACT_TOOLS.includes(tool))).toEqual(without);
       // A plan's relay can have X without research: x_search alone, and nothing else changes.
       const xOnly = availableTools(catalogProfileFromEnv({ DUSK_BOT_ID: "bot-golden", ...PROFILES[name]!.env, DUSK_RESEARCH: "0" })).map((tool) => tool.name);
       expect(xOnly).toEqual(toolsOf(wires[name]!).map((tool) => tool.name).filter((tool) => tool === "x_search" || !RESEARCH_TOOLS.includes(tool)));

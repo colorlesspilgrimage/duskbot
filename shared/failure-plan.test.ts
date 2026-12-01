@@ -5,7 +5,7 @@ import { ERROR_KIND_OF, FAILURE_PLANS, plainCauseReason, failurePlan, isErrorRef
 import { hasRawDetail, rawDetailIn } from "./raw-detail";
 
 const REASONS: FailedReplyReason[] = ["signed_out", "credits", "usage_limit", "rate_limit", "overloaded", "timeout", "no_ai", "model_not_found",
-  "bad_request", "context", "session_lost", "provider_down", "cli_missing", "cli_exit", "key_rejected", "plan_limit", "folder_gone"];
+  "bad_request", "context", "session_lost", "provider_down", "cli_missing", "cli_exit", "key_rejected", "plan_limit", "folder_gone", "refused"];
 const KINDS: FailureKind[] = [...REASONS, "claude_update", "place", "restart_interrupted", "no_answer", "blocker", "other"];
 
 /** What engines and the system really say when they fail, as people must never read it. */
@@ -21,7 +21,7 @@ const RAW_CAUSES = [
 ];
 
 const NAMED: ErrorKind[] = ["signed_out", "key_rejected", "out_of_credit", "usage_limit", "plan", "busy", "no_reply", "model", "chat_full", "ai_setup",
-  "folder", "no_ai", "computer", "repeating", "interrupted", "other"];
+  "folder", "no_ai", "computer", "repeating", "interrupted", "refused", "other"];
 
 describe("every way a reply can be lost", () => {
   it("is one of the named kinds", () => {

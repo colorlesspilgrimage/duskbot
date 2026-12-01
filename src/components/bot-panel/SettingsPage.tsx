@@ -20,6 +20,7 @@ import type { SheetPage } from "./modals/panel-modal";
 import { Card, NavRow } from "../ListRows";
 import { useMemoryDoc } from "./use-memory-doc";
 import { useSlackAvailable, useSlackBotState } from "../slack/use-slack";
+import { usePlaceChoices } from "./ComputerTab";
 
 type Derived = ReturnType<typeof useBotSettingsDerived>;
 
@@ -54,6 +55,8 @@ export function SettingsPage({ bot, onOpen, more }: {
   const backups = bot.fallback?.length ?? 0;
   const engineCoordinates = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.agentsMcp;
   const editable = bot.yourAccess !== "view";
+  const { currentLabel } = usePlaceChoices(bot);
+  const whereOnComputerTab = state.config?.cloudHome === true;
 
   return (
     <div data-panel-settings className="contents">
@@ -67,8 +70,8 @@ export function SettingsPage({ bot, onOpen, more }: {
         {slackAvailable && <NavRow data-panel-page="slack" title={t("slack.title")} value={slackValue} onClick={open("slack")} />}
       </Card>
 
-      {/* where it works lives on the Computer tab */}
         <Card label={t("botPanel.ui.botSettingsSectionsAccess")} anchor="access">
+          {!whereOnComputerTab && <NavRow data-panel-page="where" title={t("botPanel.ui.computerSimpleWhereWorks", { name: bot.name })} value={currentLabel ?? t("computer.simple.dest.letItChoose")} onClick={open("where")} />}
           <NavRow data-panel-page="tools" title={t("botPanel.page.tools")} value={bot.toolScope !== undefined ? t("botPanel.tools.custom") : undefined} onClick={open("tools")} />
           <NavRow data-panel-page="permissions" title={t("botPanel.ui.botSettingsSectionsPermissions")} value={bot.chiefOfStaff ? t("botPanel.ui.permissionsChiefTitle") : undefined} onClick={open("permissions")} />
           <NavRow data-panel-page="folder" title={t("botPanel.page.folder")} value={bot.cwd ? shortPath(bot.cwd, capabilities.host?.homeDir) : t("botPanel.folder.private")} tooltip={bot.cwd ?? undefined} onClick={open("folder")} />

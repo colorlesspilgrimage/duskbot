@@ -4,7 +4,8 @@
 # site. run on the Mac after Release published v<version>.
 #   scripts/publish-downloads.sh v0.1.142
 # env: DUSK_DOWNLOADS_REPO (public, default DuskBotAI/duskbot-releases), DUSK_SOURCE_REPO (private, the
-# release's home), SITE_DIR (default apps/site in this repo), DRY_RUN=1 to stop before uploading.
+# release's home), SITE_DIR (default apps/site in this repo), DRY_RUN=1 to stop before uploading,
+# DUSK_MANIFEST_FROM_RELEASE=1 to check against the release's own signed SHA256SUMS and latest.json (a locally signed mac build).
 set -euo pipefail
 
 TAG="${1:?usage: publish-downloads.sh v<version>}"
@@ -25,7 +26,15 @@ sha=$(gh api "repos/$SOURCE/commits/$sha" --jq .sha)
 run=$(gh run list --repo "$SOURCE" --workflow release.yml --json databaseId,headSha,conclusion --limit 50 \
   --jq "[.[] | select(.headSha == \"$sha\" and .conclusion == \"success\")][0].databaseId")
 [ -n "$run" ] && [ "$run" != null ] || { echo "no successful Release run for $sha" >&2; exit 1; }
-gh run download "$run" --repo "$SOURCE" --name dusk-site --dir "$work/site"
+if [ "${DUSK_MANIFEST_FROM_RELEASE:-0}" = 1 ]; then
+  # a mac build signed on this Mac (scripts/release-mac-local.sh) replaced the run's installers: the release's own
+  # SHA256SUMS and latest.json (scripts/release-assets.ts, signed with the release key) vouch for them instead
+  mkdir -p "$work/site"
+  cp "$work/assets/SHA256SUMS" "$work/assets/latest.json" "$work/site/"
+  node -e 'const fs=require("fs"),c=require("crypto");const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const h=c.createHash("sha256").update(fs.readFileSync(process.argv[2])).digest("hex");if(!m.signature){console.error("latest.json is unsigned");process.exit(1)}if(m.sha256sums!==h){console.error("latest.json does not vouch for this SHA256SUMS");process.exit(1)}' "$work/site/latest.json" "$work/site/SHA256SUMS"
+else
+  gh run download "$run" --repo "$SOURCE" --name dusk-site --dir "$work/site"
+fi
 
 # the manifest must vouch for exactly these installers
 (cd "$work/assets" && shasum -a 256 -c "$work/site/SHA256SUMS")

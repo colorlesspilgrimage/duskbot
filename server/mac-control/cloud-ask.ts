@@ -26,6 +26,7 @@ export type MacAskAnswer = "allow" | "allow-task" | "deny" | "ended" | "unanswer
 
 export const MAC_DENIED_TEXT = "The person said no to this on their Mac. It did not run. Do not ask again in chat; carry on without it or ask what they would like instead.";
 export const MAC_ASK_ENDED_TEXT = "The request ended before the person answered. It did not run.";
+import { forPlatform } from "./instructions.ts";
 export { MAC_ASK_UNANSWERED_TEXT } from "./instructions.ts";
 /** How long a card waits for the person. A command allowed at the last moment still gets its whole timeout: the device
  * call's budget (MAC_CALL_BUDGET_MS) is this wait plus the longest Mac job, and every engine's limit sits above it. */
@@ -39,11 +40,13 @@ const keyed = (key: string) => (key.length <= KEY_MAX ? key : undefined);
 
 /** What the card says (in `language`), with why it asks, and the narrow grant "Always allow" saves. `reason` is the
  * rule that matched (electron/cloud-mac-risk.mjs), or EVERY_ACTION under "Ask before every action". */
-export function macAsk(tool: AskTool, args: Record<string, unknown>, name: string, reason: string, language?: string): { title: string; subtitle: string; allowKey?: string } | null {
+export function macAsk(tool: AskTool, args: Record<string, unknown>, name: string, reason: string, language?: string, platform?: string): { title: string; subtitle: string; allowKey?: string } | null {
   const line = (key: ServerLineKey, params: Record<string, string>) => serverLine(language, key, params);
   const why = reason === EVERY_ACTION ? line("server.cloudMac.why.every", {}) : line("server.cloudMac.why", { reason });
   const ask = what(tool, args, name, line);
-  return ask ? { ...ask, subtitle: `${ask.subtitle}\n${why}` } : null;
+  if (!ask) return null;
+  const words = (card: string) => (!language || language.startsWith("en") ? forPlatform(card, platform) : card);
+  return { ...ask, title: words(ask.title), subtitle: words(`${ask.subtitle}\n${why}`) };
 }
 
 
@@ -111,8 +114,9 @@ export function askToUseMac(
   args: Record<string, unknown>,
   reason: string,
   waitMs = MAC_ASK_WAIT_MS,
+  platform?: string,
 ): Promise<MacAskAnswer> {
-  const ask = macAsk(tool, args, bot.name, reason, bus.language?.());
+  const ask = macAsk(tool, args, bot.name, reason, bus.language?.(), platform);
   if (!ask) return Promise.resolve("allow");
   if (ask.allowKey && bot.alwaysAllow?.includes(ask.allowKey)) return Promise.resolve("allow");
   const forTask = reason === OUTSIDE_REASON;

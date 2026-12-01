@@ -5,7 +5,7 @@ import { plainCauseReason } from "../shared/failure-plan.ts";
 import { engineFailureKind } from "./drivers/engine-errors.ts";
 import { classifyError } from "./drivers/retry.ts";
 import { isServerLine } from "./server-lines.ts";
-import { failureOf, type UsageReason } from "../shared/usage-signals.ts";
+import { failureOf, policyRefusalCode, type UsageReason } from "../shared/usage-signals.ts";
 
 // the usage reasons the app has its own words for, beyond the ones above
 const BY_USAGE: Partial<Record<UsageReason, FailedReplyReason>> = {
@@ -21,6 +21,8 @@ export function failedReplyReason(message: string, event: { setup?: boolean; cla
   if (["server.noAi.admin", "server.noAi.nobodyHere", "server.noAi.member", "server.noAi.memberNoOwner"].some((key) => isServerLine(key as Parameters<typeof isServerLine>[0], message))) return "no_ai";
   const own = plainCauseReason(message);
   if (own) return own;
+  // the provider's words may say "authorized" or "forbidden", but its code says policy
+  if (policyRefusalCode(event.errorCode)) return "refused";
   const kind = engineFailureKind(message);
   const classified = classifyError({ text: message }).reason;
   const usage = failureOf(message, { code: event.errorCode }).reason;

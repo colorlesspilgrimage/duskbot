@@ -37,6 +37,7 @@ function CloudMacControls({ bridge }: { bridge: CloudMacBridge }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!state) return null;
+  const onMac = window.duskDesktop?.platform === "darwin";
 
   const run = async (call: () => Promise<CloudMacState>) => {
     setPending(true);
@@ -101,7 +102,7 @@ function CloudMacControls({ bridge }: { bridge: CloudMacBridge }) {
             <SwitchRow
               data-settings-row="cloud-mac-screen"
               title={t("cloudMac.screen")}
-              hint={<span aria-live="polite">{t(!state.screen ? "cloudMac.screenOff" : state.screenReady ? "cloudMac.screenOn" : "cloudMac.screenNotReady")}</span>}
+              hint={<span aria-live="polite">{t(!state.screen ? "cloudMac.screenOff" : state.screenReady ? (onMac ? "cloudMac.screenOn" : "cloudMac.screenOn.other") : onMac ? "cloudMac.screenNotReady" : "cloudMac.screenNotReady.other")}</span>}
               checked={state.screen}
               disabled={pending}
               onChange={() => void run(() => bridge.setScreen!(!state.screen))}

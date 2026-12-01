@@ -102,7 +102,14 @@ describe("the review prompt", () => {
     expect(prompt).toContain("imported-tool (the person's own or imported, read-only)");
     expect(prompt).toContain("huge-skill (learned by you, too long to show: do not update)");
     expect(prompt).toContain("at most 1 change");
-    expect(prompt).toContain("even when the assistant also noted it in memory");
+    expect(prompt).toContain("Memory already keeps those; a skill is not a notebook.");
+    expect(prompt).toContain("or the transcript shows a routine run: change nothing");
+    expect(prompt).not.toContain("even when the assistant also noted it in memory");
+    expect(prompt).toContain("Automations the assistant runs (each one's saved instructions already hold its steps):\n(none)");
+    const withRoutine = skillReviewPrompt({ botName: "Scout", transcript: "", skills, automations: [{ name: "Morning brief", instructions: "Read the news." }] });
+    expect(withRoutine).toContain("- Morning brief: Read the news.");
+    expect(skillReviewPrompt({ botName: "Scout", transcript: "", skills: [{ ...skills[0]!, enabled: false, archived: true }] }))
+      .toContain("weekly-report (learned by you, may update; archived for going unused)");
     // the instructions come before anything that changes between bots or reviews, so a provider's prompt cache can reuse them
     const other = skillReviewPrompt({ botName: "Juno", transcript: "Person: hi", skills: [] });
     const head = prompt.slice(0, prompt.indexOf("The assistant is named"));

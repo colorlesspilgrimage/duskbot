@@ -31,6 +31,19 @@ describe("system text size", () => {
     expect(stop).toHaveBeenCalled();
   });
 
+  it("does not grow each time the app comes back, though the page's zoom inflates what it measures", () => {
+    let percent = 100;
+    const zoom = vi.fn((next: number) => { percent = next; });
+    let resumed: (() => void) | undefined;
+    const off = followSystemTextSize({ kind: "ios", onResume: (listener) => { resumed = listener; return () => {}; } }, () => 19 * percent / 100, zoom);
+    expect(zoom).toHaveBeenLastCalledWith(112);
+    resumed?.();
+    resumed?.();
+    resumed?.();
+    expect(zoom).toHaveBeenLastCalledWith(112);
+    off();
+  });
+
   it("leaves Android's and the browser's own text zoom alone while the phone's setting is followed", () => {
     expect(textScale("system", "android", () => 30)).toBe(1);
     expect(textScale("system", "web", () => 30)).toBe(1);

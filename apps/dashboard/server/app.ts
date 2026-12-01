@@ -25,7 +25,7 @@ import type { BillingNotice } from "./billing/service.ts";
 import { BILLING_CONFIG, MANAGED_REGION, regionLabel } from "./billing/plans.ts";
 import type { StoredCloud } from "./clouds/types.ts";
 import { DEFAULT_RETENTION_DAYS } from "../../cloud-service/src/retention.ts";
-import { CODE_SUBJECT, accountDeletedEmail, cancelledEmail, cloudDeletedEmail, cloudNoticeEmail, cloudReadyEmail, emailConfig, paymentFailedEmail, paymentRecoveredEmail, paymentReminderEmail, receiptEmail, teamInviteEmail, teamSeatFullEmail, welcomeEmail, winbackEmail } from "./email/templates.ts";
+import { CODE_SUBJECT, accountDeletedEmail, artifactInviteEmail, cancelledEmail, cloudDeletedEmail, cloudNoticeEmail, cloudReadyEmail, emailConfig, paymentFailedEmail, paymentRecoveredEmail, paymentReminderEmail, receiptEmail, teamInviteEmail, teamSeatFullEmail, welcomeEmail, winbackEmail } from "./email/templates.ts";
 import type { Rendered } from "./email/templates.ts";
 import { render } from "./email/layout.ts";
 import { BillingError } from "./billing/service.ts";
@@ -33,6 +33,8 @@ import { createSlackEdgeHost } from "./slack-edge/index.ts";
 import { createManagedRoutes } from "./clouds/managed-routes.ts";
 import { pagesRoutesFromEnv } from "./pages/routes.ts";
 import { xIndexRoutesFromEnv } from "./x-index/routes.ts";
+import { createArtifactsLinkRoutes } from "./artifacts-link/routes.ts";
+import { artifactsLinkFromEnv } from "./artifacts-link/service.ts";
 import { clientIp, rateIp } from "./client-ip.ts";
 import { stateBackend } from "./persistence/backend.ts";
 import type { ErrorReporter } from "../../../electron/error-report.mjs";
@@ -400,6 +402,14 @@ export function createDashboardApp(options: DashboardAppOptions) {
     fromBearer: req => auth.appSession(req)?.account ?? null } });
   const pagesRoutes = pagesRoutesFromEnv({ dataDir: options.dataDir, publicUrl, clouds: billing.clouds, now, fetch: options.fetch });
   const xIndexRoutes = xIndexRoutesFromEnv({ dataDir: options.dataDir, publicUrl, clouds: billing.clouds, now, fetch: options.fetch, fromBearer: req => auth.appSession(req)?.account ?? null });
+  const artifactsLink = artifactsLinkFromEnv(process.env, { dataDir: options.dataDir, clouds: billing.clouds, unseal: createSealer(process.env.DUSK_CLOUD_SEAL_KEY ? parseSealKey(process.env.DUSK_CLOUD_SEAL_KEY) : null).unseal, account: id => auth.account(id),
+    accountByEmail: email => auth.accountByEmail(email),
+    // the sign-in page signs up a new address too, then comes back to /artifacts, which opens the artifact
+    inviteMail: message => send(message.to, artifactInviteEmail(emailCfg, { from: message.from, title: message.title,
+      link: `${pagesUrl}/sign-in?next=${encodeURIComponent(`/artifacts?artifact=${message.artifactId}`)}` })),
+    plan: id => { const owner = auth.account(id); return owner && billing.appRoutes && billing.service.appState(owner).entitlement.status === "active" ? "paid" : "free"; }, now, fetch: options.fetch });
+  const artifactsRoutes = createArtifactsLinkRoutes(artifactsLink, { pageBase, pagesUrl, fromBearer: req => auth.appSession(req)?.account ?? null, fromCookie: req => auth.webSession(req)?.account ?? null });
+  auth.onAccountDeleted(id => { void artifactsLink?.accountDeleted(id); });
   auth.beforeAccountDelete(async (owner, body) => {
     try { await billing.beforeAccountDelete(owner, body); } catch (error) { if (error instanceof BillingError && error.code === "billing_active") throw new AuthError(409, "billing_active", { blockers: error.blockers }); throw error; }
   });
@@ -708,6 +718,7 @@ export function createDashboardApp(options: DashboardAppOptions) {
     const url = requestUrl(req.url, publicUrl);
     if (await pagesRoutes.handle(req, res, url)) return;
     if (await xIndexRoutes.handle(req, res, url)) return;
+    if (await artifactsRoutes.handle(req, res, url)) return;
     const path = url.pathname;
     const elsewhere = hostRedirect(req, url);
     if (elsewhere) return moved(res, 301, elsewhere);

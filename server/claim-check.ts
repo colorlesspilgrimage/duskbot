@@ -29,7 +29,7 @@ const HOW = String.raw`\s+(?:as|via|over|through|per|whenever|automatically|each
 const SETUP = String.raw`\bset up\b|\bturned (?:on|off)\b|\bpaused\b|\b(?:is|are) now (?:on|live|active|running)\b|^set up[.!]`;
 const READY = /\b(?:notes?|doc(?:ument)?s?|files?|sheets?|spreadsheets?|pages?|briefing|brief|prep|one-pager)\b[^.!?\n:]{0,40}\b(?:is|are) (?:now )?(?:ready|saved|in your)\b(?![^.!?\n]{0,30}(?:below|here|in (?:this|the) chat))(?![^.!?\n]*:\s*$)/i;
 /** A sentence that offers, plans, asks, quotes or denies claims nothing. */
-const NOT_A_CLAIM = /\b(?:not|never|no|nothing|haven['’]?t|hasn['’]?t|didn['’]?t|wasn['’]?t|weren['’]?t|isn['’]?t|couldn['’]?t|can['’]?t|cannot|won['’]?t|wouldn['’]?t|would|will|could|should|can|shall|might|ready to|about to|want me|if you|once you|when you|after you|before|draft(?:ed|s)?|earlier|yesterday|last (?:week|time|night)|already (?:been|was))\b|\?/i;
+const NOT_A_CLAIM = /\b(?:not|never|no|nothing|haven['’]?t|hasn['’]?t|didn['’]?t|wasn['’]?t|weren['’]?t|isn['’]?t|couldn['’]?t|can['’]?t|cannot|won['’]?t|wouldn['’]?t|would|will|could|should|can|shall|might|ready to|about to|want me|if you|once you|when you|after you|before|draft(?:ed|s)?|earlier|yesterday|last (?:week|time|night)|already (?:been|was)|previously|that['’]?s why|which is why|this is why|while (?:responding|replying|answering|talking)|when you (?:asked|told|said|wrote)|in (?:my|the|our) (?:last|previous|earlier|first) (?:reply|replies|message|messages|answer|turn|chat))\b|\?/i;
 /** "Sent you the summary above" is this chat's own reply, not an outside send. */
 const TO_THIS_CHAT = /\b(?:sent|messaged|shared|posted|replied)\s+(?:to\s+)?you\b|\b(?:above|below|here)\b/i;
 /** "Created a reminder" is scheduling, not saving. */

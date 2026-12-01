@@ -3639,6 +3639,17 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect((custom.errors[0] as { message: string }).message).toMatch(/^You've hit your usage limit\. Upgrade to Pro/);
     });
 
+    it("reads OpenAI's cyber policy refusal as a policy refusal, never a sign-out, and keeps it off the backup AIs", async () => {
+      await create({ mode: "cyber-policy", environment: signedIn() });
+      const { done, errors } = await runTurn("t-cyber");
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).not.toHaveProperty("setup");
+      expect(errors[0]).toMatchObject({ errorCode: "cyberPolicy", message: expect.stringContaining("cybersecurity usage policy") });
+      expect((errors[0] as { message: string }).message).not.toMatch(/sign in/i);
+      expect(done).toMatchObject({ ok: false, stopReason: "provider_safety" });
+      await expect(instance.snapshot()).resolves.toMatchObject({ authenticated: true });
+    });
+
     it("hides a model OpenAI refuses for Codex's ChatGPT sign-in, answers that turn on Codex's default model with no line, and the next one too", async () => {
       await create({ environment: { ...signedIn(), FAKE_CODEX_LUNA: "1", FAKE_CODEX_REFUSE_MODELS: "gpt-6-luna" } });
       expect(instance.models.options.map((model) => model.id)).toContain("gpt-6-luna");

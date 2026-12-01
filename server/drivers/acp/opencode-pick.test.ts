@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { openCodeCommand, type OpenCodePickDeps } from "./opencode-pick.ts";
 import { OPENCODE_STANDALONE } from "./opencode-release.ts";
 
-const deps = (version: string | null, own: string | null = "/data/tools/standalone/opencode/bin/opencode", found: string | undefined = "/usr/local/bin/opencode", installed: string | null = null): OpenCodePickDeps =>
-  ({ own: () => own, found: () => found, version: async () => version, install: async () => installed });
+const PINNED = "/data/tools/standalone/opencode/bin/opencode";
+const deps = (version: string | null, own: string | null = PINNED, found: string | undefined = "/usr/local/bin/opencode", installed: string | null = null, pinnedVersion: string | null = OPENCODE_STANDALONE.version): OpenCodePickDeps =>
+  ({ own: () => own, found: () => found, version: async (program) => (program === found ? version : pinnedVersion), install: async () => installed });
 
 describe("which OpenCode a turn runs", () => {
   it("runs the app's pinned build when the copy on PATH is older, since OpenCode Go refuses an old one's requests", async () => {
@@ -21,6 +22,12 @@ describe("which OpenCode a turn runs", () => {
     expect(installs).toBe(1);
     expect(await openCodeCommand("opencode", undefined, { ...deps(null, null), install: async () => { installs++; return "/x"; } }), "a copy that gives no version downloads nothing").toEqual({ command: "opencode" });
     expect(installs).toBe(1);
+  });
+
+  it("keeps the person's copy when the pinned build will not start here (a Windows spawn refusal fails every turn in milliseconds)", async () => {
+    expect(await openCodeCommand("opencode", undefined, deps("1.2.0", PINNED, "C:\\Users\\a\\bin\\opencode.exe", null, null))).toEqual({ command: "opencode" });
+    const fresh = { ...deps("1.2.0", null, "C:\\Users\\a\\bin\\opencode.exe", null, null), install: async () => PINNED };
+    expect(await openCodeCommand("opencode", undefined, fresh), "a build just installed that will not start").toEqual({ command: "opencode" });
   });
 
   it("keeps the person's copy when it is as new or newer, a path they typed, or when the pinned build cannot be installed", async () => {

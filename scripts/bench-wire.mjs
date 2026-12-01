@@ -63,7 +63,7 @@ const listen = (server, port = 0) => new Promise((resolve) => server.listen(port
 async function vpsThread({ relayBase, directPort, gzip, ca }) {
   const { createServer } = await import("node:http");
   // without --gzip the stream is written as the server wrote it before server/harness/sse-gzip.ts
-  const { gzipTunnelReplies } = gzip ? await import("../server/harness/tunnel-gzip.ts") : {};
+  const { gzipTunnelReplies } = gzip ? await import("../shared/tunnel-gzip.ts") : {};
   const { openEventStream } = gzip ? await import("../server/harness/sse-gzip.ts") : { openEventStream: (res, headers) => { res.writeHead(200, headers); return res; } };
   const { createTunnelAgent, keepAliveFetch, openFrame, relayFetch, serveDirect } = await import("../apps/link-service/agent.mjs");
   const key = Buffer.from(keyText, "base64url");

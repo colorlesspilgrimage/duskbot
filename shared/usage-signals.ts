@@ -216,14 +216,19 @@ const hintParts = (value: unknown): string[] => typeof value === "string" && val
  * ("cli_exit_early:exit_1:no_output:v0_160_1") */
 export function cliExitCode(exit: { code: number | null; signal?: string | null; output: boolean; version?: unknown }): string {
   const signal = typeof exit.signal === "string" && /^SIG[A-Z0-9]{2,8}$/.test(exit.signal) ? exit.signal : null;
-  const reason = signal && signal !== "SIGTERM" && signal !== "SIGINT" ? "crashed" : exit.code === 127 ? "cli_missing" : "cli_exit_early";
+  const reason = (signal && signal !== "SIGTERM" && signal !== "SIGINT") || windowsCrash(exit.code) ? "crashed" : exit.code === 127 ? "cli_missing" : "cli_exit_early";
   const how = signal ? signal.toLowerCase() : Number.isInteger(exit.code) ? `exit_${String(exit.code).replace("-", "neg")}` : "exit_null";
   const version = typeof exit.version === "string" ? /\d+(?:\.\d+){0,3}/.exec(exit.version)?.[0] : Array.isArray(exit.version) ? exit.version.slice(0, 4).join(".") : undefined;
   return [reason, how, exit.output ? "after_output" : "no_output", ...(version && /^[\d.]{1,20}$/.test(version) ? [`v${version.replaceAll(".", "_")}`] : [])].join(":");
 }
 
+/** codex app-server's codexErrorInfo for a request OpenAI's usage policies refused (codex-cli 0.172): never a sign-in problem */
+export const POLICY_REFUSAL_CODE = /^(?:cyberPolicy|bioPolicy|misalignmentPolicyViolation)$/;
+/** a driver's code hint ("cyberPolicy", "cyberPolicy:http_400") names a usage-policy refusal */
+export const policyRefusalCode = (code: unknown): boolean => typeof code === "string" && POLICY_REFUSAL_CODE.test(code.split(":")[0]!);
 // the engines' structured codes: codex app-server's codexErrorInfo, OpenCode's error class names, providers' error codes
 const CODE_REASONS: ReadonlyArray<[RegExp, UsageReason]> = [
+  [POLICY_REFUSAL_CODE, "refused"],
   [/^(?:request_too_large|contextWindowExceeded|context_length_exceeded|ContextOverflowError|string_above_max_length|MessageOutputLengthError)$/, "context"],
   [/^(?:usageLimitExceeded|insufficient_quota|quota_exceeded|billing_hard_limit_reached|insufficient_balance|subscription_sharing_usage_limit_exceeded|free_pool_limit)$/, "quota"],
   [/^(?:rate_limit_exceeded|rate_limit_error|free_rate_limited)$/, "rate_limit"],
@@ -261,9 +266,11 @@ const CLASS_REASONS: ReadonlyArray<[RegExp, UsageReason]> = [
 ];
 
 const STATUS = /\bHTTP (\d{3})\b|\(status (\d{3})\b|\bstatus(?: code)?[:= ]+(\d{3})\b|^API Error:? (\d{3})\b|"status(?:Code)?"\s*:\s*(\d{3})\b|\b(\d{3}) (?:Bad Request|Unauthorized|Payment Required|Forbidden|Not Found|Request Timeout|Payload Too Large|Unprocessable Entity|Too Many Requests|Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout)\b/i;
-const EXIT = /\bexited (?:with code )?(-?\d{1,3}|null)\b/;
+const EXIT = /\bexited (?:with code )?(-?\d{1,10}|null)\b/;
+/** a Windows exit code that is an exception's NTSTATUS (0xC…), not the program's own answer; 0xC000013A is Ctrl+C */
+const windowsCrash = (code: number | null | undefined): boolean => Number.isInteger(code) && (code as number) >>> 0 >= 0xC0000000 && (code as number) >>> 0 !== 0xC000013A;
 const SIGNAL = /\b(SIG(?:KILL|SEGV|BUS|ILL|ABRT|SYS|TERM|INT|HUP|PIPE))\b/;
-const ERRNO = /\b(E(?:CONNRESET|CONNREFUSED|CONNABORTED|NOTFOUND|AI_AGAIN|TIMEDOUT|PIPE|HOSTUNREACH|NETUNREACH|NOENT|ACCES|PERM)|UND_ERR_[A-Z_]{3,30}|ERR_[A-Z_]{3,30})\b/;
+const ERRNO = /\b(E(?:CONNRESET|CONNREFUSED|CONNABORTED|NOTFOUND|AI_AGAIN|TIMEDOUT|PIPE|HOSTUNREACH|NETUNREACH|NOENT|ACCES|PERM|INVAL|2BIG|BUSY)|UND_ERR_[A-Z_]{3,30}|ERR_[A-Z_]{3,30})\b/;
 // a provider's code in parentheses ("… (insufficient_quota)"), a JSON code or type field, an error class name
 const PAREN_CODE = /\(([a-z][a-z0-9]*(?:_[a-z0-9]+){1,6})\)\s*$/;
 const JSON_CODE = /"(?:code|type)"\s*:\s*"([A-Za-z][A-Za-z0-9_]{2,39})"/g;
@@ -314,6 +321,7 @@ function detailOf(line: string, hints: readonly string[]): string | undefined {
   const errorClass = ERROR_CLASS.exec(line)?.[1];
   if (errorClass) push(errorClass);
   push(ERRNO.exec(line)?.[1]?.toLowerCase());
+  if (/\bspawn UNKNOWN\b/.test(line)) push("spawn_unknown");
   if (!hints.some(hint => /^(?:exit_|sig)/.test(hint))) {
     const exit = EXIT.exec(line)?.[1];
     if (exit) push(exit === "null" ? "exit_null" : `exit_${exit.replace("-", "neg")}`);
@@ -328,6 +336,8 @@ function reasonOf(line: string, hint: string | undefined): UsageReason {
   if (hint) for (const [pattern, reason] of CODE_REASONS) if (pattern.test(hint)) return reason;
   const signal = SIGNAL.exec(line)?.[1];
   if (signal && signal !== "SIGTERM" && signal !== "SIGINT" && /exited|killed|signal/i.test(line)) return "crashed";
+  const exited = EXIT.exec(line)?.[1];
+  if (exited && exited !== "null" && windowsCrash(Number(exited))) return "crashed";
   if (MISSING_WORDS.test(line) || /\bexited 127\b/.test(line) || (/\bENOENT\b/.test(line) && /spawn/i.test(line))) return "cli_missing";
   if (CONTEXT_WORDS.test(line)) return "context";
   if (MODEL_WORDS.test(line)) return "model_not_found";

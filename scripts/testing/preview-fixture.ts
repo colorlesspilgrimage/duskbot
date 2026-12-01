@@ -74,7 +74,9 @@ export async function mountPreview(
   const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="${escapeHtml(viewport)}"><title>${escapeHtml(title)}</title></head><body><div id="root"></div><script type="module" src="${escapeHtml(entry)}"></script></body></html>`;
   const serve = async (port: number) => createServer({
     root: REPO_ROOT,
-    cacheDir: join(REPO_ROOT, ".dusk-scratch", "vite-previews", createHash("sha256").update(entry).digest("hex").slice(0, 16)),
+    // one optimizer per cache: two previews of one entry (a gallery and its first-run copy) start at once, and a second
+    // optimizer committing into the first one's deps folder swaps the files under the page it is loading
+    cacheDir: join(REPO_ROOT, ".dusk-scratch", "vite-previews", createHash("sha256").update(`${entry}\n${route}`).digest("hex").slice(0, 16)),
     optimizeDeps: { entries: [join(REPO_ROOT, entry.replace(/^\/+/, ""))] },
     ...(logLevel ? { logLevel } : {}),
     // the app as it ships: no developer-only controls floating over the page (devToolsShown)

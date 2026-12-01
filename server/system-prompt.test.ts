@@ -24,7 +24,7 @@ import {
   LEARN_PROMPT,
   PROFILE_PROMPT,
   TRIGGER_PROMPT,
-  WIDGET_PROMPT,
+  widgetPrompt,
   ROUTINE_EXECUTION_PROMPT,
   WEBHOOK_PROMPT,
   AUTOMATION_REPLY_PROMPT,
@@ -509,9 +509,12 @@ describe("how every bot replies", () => {
   });
 
   it("asks one thing with tap-to-answer choices, keeps forms for real edits, and confirms a routine in plain words", () => {
-    expect(WIDGET_PROMPT).toContain("A pick from a few options goes as tap-to-answer buttons (show_widget)");
+    expect(widgetPrompt(false)).toContain("A pick from a few options goes as tap-to-answer buttons (show_widget)");
     expect(JSON.stringify(availableTools({} as never).find((tool) => tool.name === "show_widget"))).toContain("a Card with a Row of Buttons, one per option (onClickAction sends it in one tap)");
-    expect(WIDGET_PROMPT).not.toContain("never end a turn with a question in text that a form could ask");
+    expect(widgetPrompt(false)).not.toContain("never end a turn with a question in text that a form could ask");
+    expect(widgetPrompt(true)).toContain("a plan, report or table over about 15 rows in a document (create_document); only a big piece to keep, share or co-edit, or a site or app, as an artifact (create_artifact). Before any purchase");
+    expect(widgetPrompt(false)).toContain("a plan, report or table over about 15 rows in a document (create_document). Before any purchase");
+    expect(widgetPrompt(false)).not.toMatch(/artifact/);
     expect(TRIGGER_PROMPT).toContain("weekdays at 9:00 AM India time\", never a zone id");
     expect(TRIGGER_PROMPT).toContain("where its results appear and when the first run is");
   });

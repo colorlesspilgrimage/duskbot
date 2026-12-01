@@ -745,7 +745,7 @@ const bridge = {
       return () => ipcRenderer.removeListener("start-fresh:changed", handler);
     },
   },
-  cloudMac: process.platform !== "darwin" ? undefined : {
+  cloudMac: process.platform !== "darwin" && process.platform !== "linux" ? undefined : {
     state: () => ipcRenderer.invoke("cloud-mac:state"),
     setEnabled: on => ipcRenderer.invoke("cloud-mac:setEnabled", on === true),
     setMode: mode => ipcRenderer.invoke("cloud-mac:setMode", String(mode)),
@@ -888,6 +888,8 @@ const bridge = {
     },
     retry: () => ipcRenderer.invoke("home:retry"),
     remove: () => ipcRenderer.invoke("home:remove"),
+    buyBack: () => isLocalPage || navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("home:buy-back") : Promise.reject(new Error("Choose Buy back to continue.")),
     signIn: () => isLocalPage || navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("home:sign-in") : Promise.reject(new Error("Choose Sign in to sign in again.")),
     repair: () => ipcRenderer.invoke("home:repair"),

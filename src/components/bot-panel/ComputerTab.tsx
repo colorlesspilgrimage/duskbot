@@ -17,6 +17,7 @@ import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { LocalComputerAutoWarning } from "../LocalComputerAutoWarning";
 import { usePlaceViews } from "../PlaceChip";
 import type { BotPatch, useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
+import { BotServerField } from "../bot-settings/AccessSection";
 import type { SimplePageId } from "./page-registry";
 import type { InlineReport } from "../ComputerPanel";
 import { deviceWord } from "../vps-link/parts";
@@ -138,6 +139,7 @@ export function WherePage({ bot, derived }: { bot: Bot; derived: Derived }) {
       </Card>
       {cloudDesktop && <Card><CloudDesktopListRow cloudDesktop={cloudDesktop} /></Card>}
       {usingNow && <p data-panel-using-now className="mx-1 text-[13px] text-ink-secondary">{t("botPanel.ui.computerSimpleUsingNow", { place: usingNow })}</p>}
+      <BotServerField bot={bot} />
       {warning}
     </>
   );

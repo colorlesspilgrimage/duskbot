@@ -1,0 +1,150 @@
+import type { ArtifactFormat, ArtifactKind, ArtifactMeta, ArtifactState, ArtifactVersionMeta, Role } from "../../../../shared/artifacts.ts";
+
+export type MemberRole = Exclude<Role, "none" | "owner">;
+export type Actor = { kind: "person" | "bot"; accountId: string; botName?: string };
+
+export interface ArtifactRecord {
+  _id: string;
+  ownerId: string;
+  title: string;
+  kind: ArtifactKind;
+  format: ArtifactFormat;
+  state: ArtifactState;
+  share: ArtifactMeta["share"];
+  /** the last version number claimed; content is the newest version at or below it */
+  head: number;
+  /** every stored version's bytes together */
+  bytes: number;
+  createdBy: Actor;
+  lastEditedBy: Actor;
+  createdAt: Date;
+  updatedAt: Date;
+  trashedAt?: Date | null;
+  takedown?: { at: Date; reason: string; by: string } | null;
+  viewCount: number;
+  /** a doc's first lines at its newest version, for the list */
+  peek?: string[];
+}
+
+export interface MemberRecord {
+  _id: string;
+  artifactId: string;
+  email: string;
+  accountId: string | null;
+  role: MemberRole;
+  invitedBy: string;
+  invitedAt: Date;
+  acceptedAt?: Date | null;
+  /** when the sign-up invite email went to this address for this artifact; set before the send, so a retry never mails twice */
+  signupMailedAt?: Date | null;
+}
+
+export interface VersionRecord {
+  _id: string;
+  artifactId: string;
+  n: number;
+  via: ArtifactVersionMeta["via"];
+  author: { accountId: string; botName?: string };
+  note?: string;
+  name?: string;
+  /** an app version: its source object; a doc version: the prefix holding pm.json and doc.md */
+  contentKey: string;
+  sha256: string;
+  bytes: number;
+  createdAt: Date;
+}
+
+export interface SessionRecord { _id: string; tokenHash: string; accountId: string; createdAt: Date; checkedAt: Date; expiresAt: Date }
+
+/** what this service knows of an account, from the account service at sign-in and every re-check */
+export interface AccountRecord {
+  _id: string;
+  name: string;
+  email: string;
+  avatarUrl?: string;
+  /** the account's creation time at the account service; null when it did not say */
+  createdAt: Date | null;
+  plan: "free" | "paid";
+  updatedAt: Date;
+  deletedAt?: Date | null;
+}
+
+export type ReportReason = "phishing" | "malware" | "scam" | "sexual" | "violence" | "hate" | "harassment" | "copyright" | "privacy" | "other";
+export interface ReportRecord {
+  _id: string;
+  artifactId: string;
+  version: number;
+  reason: ReportReason;
+  details: string;
+  reporterId: string | null;
+  ipHash: string;
+  status: "open" | "actioned" | "dismissed";
+  createdAt: Date;
+  handledBy?: string;
+}
+
+export interface AuditRecord { at: Date; actor: string; action: string; artifactId: string | null; detail?: Record<string, string | number | boolean | null> }
+export type UsageField = "creates" | "versions" | "botWrites" | "dbWrites" | "samples" | "tokensIn" | "tokensOut";
+
+export class DuplicateError extends Error {}
+
+export interface Page<T> { items: T[]; next: string | null }
+export interface ListQuery { before?: { updatedAt: Date; id: string }; limit: number; q?: string }
+
+/** The artifacts service's storage. MongoDB in production (db/mongo.ts), memory in tests and local runs (db/memory.ts). */
+export interface ArtifactsRepo {
+  insertArtifact(record: ArtifactRecord): Promise<void>;
+  getArtifact(id: string): Promise<ArtifactRecord | null>;
+  /** moves head from `from` to `from + 1` while the artifact is in one of `states`; null when another write got there first */
+  claimHead(id: string, from: number, states: ArtifactState[], set: { updatedAt: Date; lastEditedBy: Actor; title?: string }): Promise<ArtifactRecord | null>;
+  updateArtifact(id: string, set: Partial<Omit<ArtifactRecord, "_id" | "ownerId" | "head" | "bytes" | "viewCount">>): Promise<ArtifactRecord | null>;
+  addBytes(id: string, bytes: number): Promise<void>;
+  incViews(id: string): Promise<void>;
+  deleteArtifact(id: string): Promise<void>;
+  listOwned(ownerId: string, query: ListQuery & { states: ArtifactState[]; createdByBot?: boolean }): Promise<ArtifactRecord[]>;
+  listByIds(ids: string[], query: ListQuery & { states: ArtifactState[] }): Promise<ArtifactRecord[]>;
+  ownedIds(ownerId: string): Promise<string[]>;
+  ownerUsage(ownerId: string): Promise<{ count: number; bytes: number }>;
+  dueForPurge(trashedBefore: Date, takenDownBefore: Date, limit: number): Promise<string[]>;
+
+  insertVersion(record: VersionRecord): Promise<void>;
+  getVersion(artifactId: string, n: number): Promise<VersionRecord | null>;
+  latestVersion(artifactId: string, atMost: number): Promise<VersionRecord | null>;
+  listVersions(artifactId: string, query: { before?: number; limit: number }): Promise<VersionRecord[]>;
+  /** unnamed versions beyond the newest `keep` */
+  versionsBeyond(artifactId: string, keep: number, limit: number): Promise<VersionRecord[]>;
+  deleteVersions(ids: string[]): Promise<void>;
+  versionsOf(artifactId: string): Promise<VersionRecord[]>;
+
+  upsertMember(record: MemberRecord): Promise<void>;
+  getMember(id: string): Promise<MemberRecord | null>;
+  listMembers(artifactId: string): Promise<MemberRecord[]>;
+  countMembers(artifactId: string): Promise<number>;
+  deleteMember(id: string): Promise<void>;
+  deleteMembersOf(artifactId: string): Promise<void>;
+  membershipsOf(accountId: string, limit: number): Promise<MemberRecord[]>;
+  /** claims the invites to an address for the account that signed in with it */
+  matchInvites(email: string, accountId: string, at: Date): Promise<number>;
+  deleteMembershipsOf(accountId: string, email: string | null): Promise<void>;
+
+  insertSession(record: SessionRecord): Promise<void>;
+  sessionByHash(tokenHash: string): Promise<SessionRecord | null>;
+  touchSession(id: string, checkedAt: Date): Promise<void>;
+  deleteSession(id: string): Promise<void>;
+  deleteSessionsOf(accountId: string): Promise<void>;
+
+  upsertAccount(record: AccountRecord): Promise<void>;
+  getAccount(id: string): Promise<AccountRecord | null>;
+  accountByEmail(email: string): Promise<AccountRecord | null>;
+
+  insertReport(record: ReportRecord): Promise<void>;
+  reportsSince(artifactId: string, since: Date): Promise<ReportRecord[]>;
+  setReportsStatus(artifactId: string, status: ReportRecord["status"], by: string): Promise<void>;
+
+  incUsage(accountId: string, day: string, field: UsageField, by?: number): Promise<void>;
+  appendAudit(record: AuditRecord): Promise<void>;
+  /** true the first time a visitor is seen on a day */
+  markView(artifactId: string, day: string, visitorHash: string, expiresAt: Date): Promise<boolean>;
+  deleteDocState(artifactId: string): Promise<void>;
+  close(): Promise<void>;
+}

@@ -26,6 +26,8 @@ export interface ManagedSkill {
   /** "imported": one copy brought in from this computer for every bot, switched per bot and never removed from one.
    * "native": loaded by the bot's engine from a skills folder of its own; changed only there. */
   origin?: "private" | "library" | "imported" | "native";
+  /** Switched off for going unused; switching it on brings it back. */
+  archived?: boolean;
 }
 
 interface LibraryPoolSkill {
@@ -583,7 +585,9 @@ export function SkillsSection({ bot }: { bot: Bot }) {
                       </span>
                     )}
                     <div className="mt-0.5 line-clamp-2 text-[12px] text-ink-secondary">{skill.description}</div>
-                    <div className="mt-0.5 text-[11px] text-ink-secondary">Used when the bot decides it's relevant</div>
+                    <div className="mt-0.5 text-[11px] text-ink-secondary">
+                      {skill.archived ? "Archived: not used lately. Switch it on to bring it back." : "Used when the bot decides it's relevant"}
+                    </div>
                   </button>
                   {skill.origin !== "native" && (
                     <Switch

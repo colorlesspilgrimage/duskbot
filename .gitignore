@@ -62,3 +62,22 @@ electron/seal/deps.bundle.mjs
 apps/site/seo/art/scenes.json
 
 /deploy/.dusk-updater/
+
+/apps/site/public/landing/**/*.html
+/apps/site/public/landing/????????????????????????????????.txt
+/apps/site/public/landing/a.js
+/apps/site/public/landing/_gone.json
+/apps/site/public/landing/_redirects.json
+/apps/site/public/landing/brand/bots/
+/apps/site/public/landing/docs/search.json
+/apps/site/public/landing/llms.txt
+/apps/site/public/landing/robots.txt
+/apps/site/public/landing/site.webmanifest
+/apps/site/public/landing/sitemap.xml
+/apps/site/public/landing/sitemaps/
+/apps/site/public/landing/art/og.jpg
+/apps/site/public/landing/art/og6/
+/apps/site/public/landing/art/seo/
+/apps/site/art-src/og6/rendered.json
+/apps/site/seo/art/og6.json
+/apps/site/seo/art/rendered.json

@@ -1,6 +1,6 @@
 {
   "v": 1,
   "note": "changes on dev since the last release, in the changelog.json item shape; scripts/release-notes.ts --apply moves them into apps/site/public/landing/releases/changelog.json at release time",
-  "title": "Delete side chats, and sign-in and update fixes",
+  "title": "A faster phone, a smoother browser, and fixes",
   "items": []
 }

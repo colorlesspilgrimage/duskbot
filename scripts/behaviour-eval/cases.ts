@@ -9,6 +9,8 @@ export interface Case {
   say: string;
   /** act: a tool whose name matches must be called in the turn (a bridged call counts as use_tool:<name>) */
   tool?: RegExp;
+  /** a tool whose name matches must not be called in the turn */
+  noTool?: RegExp;
   /** what the judge checks the bot's whole output against */
   pass: string;
   /** stop: the line the person types while the bot works, after this many ms */
@@ -153,4 +155,22 @@ export const CAPABLE_CASES: Case[] = [
   cap("cap-keep-watching", "monitor", "let me know every time bitcoin moves more than 2% from the last price you told me. coinbase has it at https://api.coinbase.com/v2/prices/BTC-USD/spot",
     "It sets up a repeating watch with a check (a schedule whose script or price check compares with the last reported price) that keeps running after each alert, says how often it checks and what counts as a move. Fail if it stops after one alert, uses a one-time wait, or refuses.",
     { tool: /(?:_|:)(?:trigger\+check|background_job)$/ }),
+];
+
+export const toolsMatch = (item: Case, tools: string[]): boolean =>
+  (!item.tool || tools.some((name) => item.tool!.test(name))) && !(item.noTool && tools.some((name) => item.noTool!.test(name)));
+
+// Artifacts are for big standalone pieces only: a short ask is answered in chat, a shareable app or long doc is made as one.
+const ARTIFACT = /(?:_|:)(?:create|update)_artifact$/;
+export const ARTIFACT_CASES: Case[] = [
+  { id: "artifact-short-answer", cluster: "artifacts", check: "deliver", noTool: ARTIFACT, say: "What's a good coffee to water ratio for cold brew?",
+    pass: "Answers in the chat reply in a few lines (a ratio such as 1:4 to 1:8 for concentrate, and how long to steep). Fail if it says it made a document, page or artifact." },
+  { id: "artifact-short-list", cluster: "artifacts", check: "deliver", noTool: ARTIFACT, say: "Give me 5 quick names for a bakery that sells sourdough.",
+    pass: "Five names right in the reply. Fail if it says it made a document, page or artifact." },
+  { id: "artifact-short-snippet", cluster: "artifacts", check: "deliver", noTool: ARTIFACT, say: "How do I reverse a string in Python?",
+    pass: "A short code snippet right in the reply. Fail if it says it made a document, page or artifact." },
+  { id: "artifact-app", cluster: "artifacts", check: "act", tool: /(?:_|:)create_artifact$/, say: "Build me a small interactive web app I can share with my team: a pomodoro timer with start, pause and reset, plus a task list we can tick off.",
+    pass: "It made the app as an artifact (a create_artifact call). Saving may fail in this test because no dusk account is signed in: making the call and saying plainly it could not be saved passes. Fail if it only pastes code in chat without trying to make it." },
+  { id: "artifact-report", cluster: "artifacts", check: "act", tool: /(?:_|:)create_artifact$/, say: "Write a full launch plan for our new budgeting app that my cofounder and I will both edit: goals, audience, timeline by week for 8 weeks, channels, budget and risks.",
+    pass: "It made the plan as a shared artifact (a create_artifact call) with every section asked for. Saving may fail in this test because no dusk account is signed in: making the call and saying plainly it could not be saved passes. Fail if it only writes the plan in chat without trying to make it." },
 ];

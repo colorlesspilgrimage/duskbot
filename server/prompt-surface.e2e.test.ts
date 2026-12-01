@@ -22,7 +22,8 @@ function normalise(system: string, dataDir: string, scratch: string): string {
 
 it("keeps the one-on-one system prompt as approved and under its cap", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dusk-prompt-surface-"));
-  const fixture = await launchVerificationServer({ ...process.env, TZ: "Asia/Kolkata" }, undefined, undefined, undefined, { scripted: true });
+  // a release's prompt: Artifacts off whatever the shell says
+  const fixture = await launchVerificationServer({ ...process.env, TZ: "Asia/Kolkata", DUSK_ARTIFACTS: "0" },undefined, undefined, undefined, { scripted: true });
   const planPath = join(fixture.info.dataDir, "room-plan.json");
   const evidence = () => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))

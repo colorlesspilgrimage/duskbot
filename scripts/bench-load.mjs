@@ -99,7 +99,7 @@ function serve({ dist, fixture, rttMs, kbps, misses }) {
       let raw = readFileSync(join(fixture, hit.file));
       // a server with the snapshot cursor (server/routes/threads.ts) puts it in every list of bots
       if (url.pathname === "/api/bots" && hit.status === 200) raw = Buffer.from(JSON.stringify({ ...JSON.parse(raw.toString("utf8")), cursor: CURSOR }));
-      // the link gzips json (server/harness/tunnel-gzip.ts)
+      // the link gzips json
       return send(hit.status, { "content-type": hit.type, "content-encoding": "gzip", "cache-control": "no-store" }, gzipSync(raw, { level: 1 }));
     }
     const file = join(dist, url.pathname === "/" || !extname(url.pathname) ? "index.html" : url.pathname.replace(/\.\./g, ""));

@@ -37,7 +37,7 @@ function cloudStatus(cloud: { status: string; asleep: boolean }): PlaceStatus {
   return cloud.status === "stopped" ? "asleep" : "offline";
 }
 
-function recordOrigins(record: Pick<MobileConnectionRecord, "origin" | "via">): string[] {
+export function recordOrigins(record: Pick<MobileConnectionRecord, "origin" | "via">): string[] {
   const origins = [record.origin, ...(record.via ?? []).map((route) => (route.kind === "https" ? route.url : undefined))];
   return origins.filter((origin): origin is string => Boolean(origin));
 }

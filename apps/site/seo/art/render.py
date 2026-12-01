@@ -23,10 +23,11 @@ async def main():
     if args:
         todo = [s for s in scenes if s['id'] in args]
     else:
-        todo = [s for s in scenes if everything or done.get(s['id']) != s['hash'] or not os.path.exists(os.path.join(out, s['id'] + '.webp'))]
+        todo = [s for s in scenes if everything or done.get(s['id']) != s['hash'] or not all(os.path.isfile(os.path.join(out, s['id'] + suffix)) for suffix in ('.webp', '-660.webp'))]
     if not todo:
         print('every picture is up to date')
         return
+    os.makedirs(out, exist_ok=True)
     async with async_playwright() as p:
         shells = sorted(glob.glob(os.path.expanduser('~/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell')))
         browser = await p.chromium.launch(headless=True, args=['--use-mock-keychain', '--password-store=basic'], **({'executable_path': shells[-1]} if shells else {}))

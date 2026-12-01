@@ -28,6 +28,13 @@ describe("failed reply reason", () => {
     expect(failedReplyReason("No conversation found with session ID: e8b9f01e-97e3-4be6-a55c-be988595628a", {})).toBe("session_lost");
   });
 
+  it("reads a provider's usage-policy refusal by its code, whatever its words say about authorized access", () => {
+    const said = "This request has been flagged for possible cybersecurity risk. Unauthorized security testing is not allowed; for authorized work, apply for trusted access.";
+    expect(failedReplyReason(said, { errorCode: "cyberPolicy" })).toBe("refused");
+    expect(failedReplyReason(said, { errorCode: "bioPolicy:http_400" })).toBe("refused");
+    expect(failedReplyReason("OpenAI refused this request under its cybersecurity usage policy. Ask in another way, or switch this bot to another AI.", {})).not.toBe("signed_out");
+  });
+
   it("leaves a failure it can't place to the app", () => {
     expect(failedReplyReason("something odd", {})).toBeUndefined();
   });

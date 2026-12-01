@@ -60,7 +60,7 @@ import { workingMood } from "@/lib/working-mood";
 import { WorkingMascot } from "./WorkingMascot";
 import { BrowserPartLine } from "./BrowserPartLine";
 import { browserPartFor } from "@/lib/browser-part";
-import { advancedFeature, liveCallEnabled, voiceCallsEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
+import { advancedFeature, artifactsEnabled, liveCallEnabled, voiceCallsEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
 import { normalizeState } from "@/lib/mascot";
 import { peerLine, peerRequest, type PeerLine } from "@/lib/peer-message";
 import { replyHidesLine, showWorkingDots } from "@/lib/turn-tail";
@@ -92,7 +92,7 @@ import { NewConversationInstead } from "./NewConversationInstead";
 import { useColorUserBubbles } from "@/lib/user-bubble-preference";
 import { grokAccentText, userBubbleStyle } from "@/lib/user-bubble-tone";
 import { ToolActivity } from "./ToolActivity";
-import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { DocumentCard } from "./documents/DocumentCard";
+import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { DocumentCard } from "./documents/DocumentCard"; import { ArtifactCard } from "./artifacts/ArtifactCard";
 import { ThreadRefText } from "./ThreadRefs";
 import { optionsCardRow, settledCardGoes } from "./OptionsCardRow";
 import { MessageBoundary } from "./MessageBoundary";
@@ -186,14 +186,14 @@ interface ChatRows {
   shows: ChatShows;
 }
 
-type ChatShows = { context: boolean; compactions: boolean; sources: boolean; trace: boolean; model: boolean; usage: boolean; timing: boolean; modelLabel: (id: string) => string };
+type ChatShows = { context: boolean; compactions: boolean; sources: boolean; trace: boolean; model: boolean; usage: boolean; timing: boolean; artifacts: boolean; modelLabel: (id: string) => string };
 
 function useChatShows(config: ConfigStatus | null | undefined, instances: readonly InstanceInfo[]): ChatShows {
   const context = advancedFeature(config, "advancedContext"), compactions = advancedFeature(config, "advancedCompactions");
   const sources = advancedFeature(config, "replySources"), trace = advancedFeature(config, "advancedTrace");
-  const model = advancedFeature(config, "advancedModelName"), usage = advancedFeature(config, "advancedTurnUsage"), timing = advancedFeature(config, "advancedTurnTiming");
-  return useMemo(() => ({ context, compactions, sources, trace, model, usage, timing, modelLabel: (id: string) => modelName(id, instances) }),
-    [context, compactions, sources, trace, model, usage, timing, instances]);
+  const model = advancedFeature(config, "advancedModelName"), usage = advancedFeature(config, "advancedTurnUsage"), timing = advancedFeature(config, "advancedTurnTiming"), artifacts = artifactsEnabled(config);
+  return useMemo(() => ({ context, compactions, sources, trace, model, usage, timing, artifacts, modelLabel: (id: string) => modelName(id, instances) }),
+    [context, compactions, sources, trace, model, usage, timing, artifacts, instances]);
 }
 
 const ChatRowsContext = createContext<ChatRows | null>(null);
@@ -790,7 +790,7 @@ function hiddenChatRow(message: Message, botId: string, showToolCalls: boolean, 
     case "routine.run":
       return false;
     default:
-      if (message.publishedPage || message.document) return false;
+      if (message.publishedPage || message.document || message.artifact) return false;
       if (message.role === "user" && !peerLine(message) && !peerRequest(message, botId)) return routineStartName(message) !== null;
       return !message.attachments?.length && isPureLeakedBotText(message.text);
   }
@@ -949,6 +949,7 @@ const MessagesList = memo(function MessagesList({
             default: {
               if (m.publishedPage) return <PublishedPageCard message={m} />;
               if (m.document) return <DocumentCard message={m} />;
+              if (m.artifact && shows.artifacts) return <ArtifactCard message={m} />;
               return (
                 <Bubble
                   message={m}

@@ -9,7 +9,7 @@ import { canScroll, ownsDrag, useDrag } from "./gesture";
 import { haptic } from "./haptics";
 import { dur, ease, projectRelease, rubberband, settleTo, springPath, system } from "./motion";
 import { BackGlyph, RoundButton } from "./RoundButton";
-import { BAR_RANK, frames, sheetStep, sheetsUp, useChrome, useNativeBar, useSheetPushDepth } from "./chrome";
+import { BAR_RANK, frames, resendBar, sheetStep, sheetsUp, useChrome, useNativeBar, useSheetPushDepth } from "./chrome";
 import { useNavLeaving } from "./NavStack";
 import type { BarSearchConfig, MobileChrome } from "./platform";
 
@@ -239,7 +239,7 @@ function SystemSheet({ chrome, open, onClose, title, label, children, full = fal
       sheetStep(async () => {
         if (up.current) { up.current = false; sheetsUp.count -= 1; }
         if (sheetsUp.count > 0 || sheetsUp.opening > 0) { setShown(false); return; }
-        if (sheetsUp.system) { sheetsUp.system = false; await chrome.dismissSheet(); }
+        if (sheetsUp.system) { sheetsUp.system = false; await chrome.dismissSheet(); resendBar(); }
         setShown(false);
         await frames(1);
         await flushSystemControls();
@@ -255,6 +255,7 @@ function SystemSheet({ chrome, open, onClose, title, label, children, full = fal
     sheetsUp.count -= 1;
     sheetsUp.system = false;
     closeRef.current();
+    resendBar();
     // the system sheet is gone either way: one whose owner keeps it open (busy, or asking first) must not leave the
     // page under the frozen picture of itself
     sheetStep(async () => {

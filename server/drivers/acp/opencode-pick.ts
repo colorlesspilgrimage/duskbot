@@ -50,7 +50,8 @@ const DEFAULT_DEPS: OpenCodePickDeps = {
 };
 
 /** The command to run for `cli`: the app's pinned build when the copy `cli` finds is older than it (or says no version),
- * installed first when an older version was read, else `cli` as set. A path the person typed is always kept. */
+ * installed first when an older version was read, else `cli` as set. A pinned build that does not answer --version is
+ * passed over for `cli`. A path the person typed is always kept. */
 export async function openCodeCommand(cli: string, path: string | undefined, deps: OpenCodePickDeps = DEFAULT_DEPS): Promise<{ command: string; env?: Record<string, string> }> {
   if (cli !== "opencode") return { command: cli };
   const found = deps.found(cli, path);
@@ -59,5 +60,8 @@ export async function openCodeCommand(cli: string, path: string | undefined, dep
   const pinned = parseVersionTriple(OPENCODE_STANDALONE.version)!;
   if (version && versionAtLeast(version, pinned)) return { command: cli };
   const own = deps.own() ?? (version ? await deps.install() : null);
-  return own ? { command: own, env: { ...OPENCODE_STANDALONE.runEnv } } : { command: cli };
+  // a pinned build Windows will not start (Smart App Control, an antivirus hold, a blocked download) fails every turn at
+  // spawn, while the person's own copy still answers
+  if (!own || !parseVersionTriple((await deps.version(own)) ?? "")) return { command: cli };
+  return { command: own, env: { ...OPENCODE_STANDALONE.runEnv } };
 }

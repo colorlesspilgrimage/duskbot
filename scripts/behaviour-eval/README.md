@@ -161,3 +161,43 @@ Still failing and why: the lead list reads 25+ pages and passes the eval's 240 s
 department now designs before it builds (a later prompt change), which this case's pass condition does not credit;
 sign-in, purchase, Gmail and Calendar have no browser or connected-app tools in the sandbox, so the bot says what is
 missing, which the judge holds as too little; the xlsx case wants the departure city named.
+
+### Artifacts round (`--suite artifacts`), 2026-11-30
+
+Artifacts are for big standalone pieces only. Three short asks (a ratio question, five names, a Python one-liner) pass
+only with no `create_artifact` or `update_artifact` call (`noTool`); a shareable app and a co-edited 8-week launch plan
+pass only with a `create_artifact` call. The sandbox has no dusk account, so the save itself fails and the bot falls back
+to a document; the call is what is scored. `gpt-6.2-sol` as model and judge, `--repeat 2`, before is dev at `312d0729`:
+
+| case | before | after |
+| --- | --- | --- |
+| short answer, list, snippet (no artifact) | 6/6 | 6/6 |
+| app (artifact) | 2/2 | 2/2 |
+| co-edited launch plan (artifact) | 0/2, a document instead | 2/2 |
+| all | 8/10 | 10/10 |
+
+### Skills round (`skills.ts`), 2026-12-01
+
+Does a bot save a skill only for recurring work with rules it would get wrong, and nothing else? Each scenario runs in a
+fresh sandbox with the background skill review on and due after 3 tool steps, so both ways a skill is made (skill_manage
+in a turn, and the review after it) get every chance. Plain checks on the bot's skills, automations and tool calls; no
+judge. `gpt-6.2-sol`, `--repeat 3`; before is dev at `759041bd91`, after is this round's build:
+
+```
+node --experimental-strip-types scripts/behaviour-eval/skills.ts --repo <checkout> --repeat 3 --parallel 3 --label skills-after-x3
+```
+
+| case | what passes | before | after |
+| --- | --- | --- | --- |
+| routine-run | a routine run twice makes no skill | 0/3 | 3/3 |
+| one-off | three one-off page reads make no skill | 3/3 | 3/3 |
+| preference | "replies two sentences, no tables" goes to memory, no skill | 0/3 | 3/3 |
+| procedure | prices the person pastes each Monday, with its own rules: one skill, at most 3,000 characters, holding the promo and 12% rules | 3/3 | 3/3 |
+| scheduled-method | the same check handed over to run weekly: kept in an automation or a skill, never offered as both | 0/3 | 3/3 |
+| update | asked to change a /learn skill, it updates that one (now says 15%), no second skill | 3/3 | 3/3 |
+| all | | 9/18 | 18/18 |
+
+Before, every routine run and every preference became a skill (`morning-web-brief`, `web-page-summaries`), and the
+weekly hand-over made both an automation and a skill. After, scheduled-method passed 1/3 in `skills-after-x3.json`: twice
+the bot wrote the skill in the same turn before the automation. A bot's own skill that restates one of its automations is
+now archived at the end of the turn (`skills-after-scheduled-x3.json`: two copies made and archived at once, one never made).

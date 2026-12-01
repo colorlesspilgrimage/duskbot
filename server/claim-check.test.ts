@@ -29,6 +29,9 @@ describe("claimedDeeds", () => {
     "Current time when this message was sent: Thursday, 2026-11-26 20:03 Asia/Calcutta.",
     "The key is sent as `Authorization: Bearer` on every call.",
     "Tokens are stored in the cookie and refreshed hourly.",
+    "That's why I scheduled both checks while responding directly to you.",
+    "I booked it in my last reply.",
+    "I booked the table in my previous message.",
   ])("hears no claim in %s", (text) => {
     expect(claimedDeeds(text)).toEqual([]);
   });

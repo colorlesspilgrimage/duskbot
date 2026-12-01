@@ -96,6 +96,13 @@ describe("Settings, drawn as Grok Bot's", () => {
     expect(title(html)).toBe("General");
   });
 
+  it("rails Artifacts under You only while the server has Artifacts on, and a link to it otherwise lands on General", () => {
+    expect(current(open("artifacts"))).toBe("general");
+    fixture.config = { ...fixture.config, features: { browser: false, artifacts: true } };
+    expect(panes(open("general"))).toEqual(["general", "voice", "artifacts", "computer", "texting", "vault", "models", "usage", "updates", "advanced"]);
+    expect(current(open("artifacts"))).toBe("artifacts");
+  });
+
   it("opens General with bring your stuff first for someone new, then you, how it looks, typing and sending, notifications, privacy and more", () => {
     const html = open("general");
     expect(groups(html)).toEqual(["Bring your stuff", "You", "How it looks", "Typing and sending", "Notifications", "Privacy", "More"]);

@@ -2,7 +2,7 @@ import { cloudHomeConfigured } from "../cloud-home.ts";
 import { hostTimeZone } from "../turn-clock.ts";
 import { USAGE_LIMIT } from "./retry.ts";
 import { CODEX_USAGE_LIMIT_REACHED } from "../../shared/codex-usage-limit.ts";
-import { failureCode } from "../../shared/usage-signals.ts";
+import { failureCode, policyRefusalCode } from "../../shared/usage-signals.ts";
 
 /** How a Codex turn reaches OpenAI: dusk bot's ChatGPT plan, Codex's own sign-in, or any other provider. */
 export type CodexRoute = "plan" | "own" | "other";
@@ -70,7 +70,18 @@ export function codexAccountRefusedModel(value: string, route: CodexRoute): bool
   return route !== "other" && ACCOUNT_MODEL_REFUSED.test(value);
 }
 
+/** OpenAI turned the request down under a usage policy (codexErrorInfo "cyberPolicy", "bioPolicy", …): no sign-in,
+ * retry or backup AI on the same request changes that. */
+export const codexPolicyRefusal = (codexErrorInfo: unknown): boolean => policyRefusalCode(codexErrorCode(codexErrorInfo));
+
+const POLICY_NAMES: Readonly<Record<string, string>> = { cyberPolicy: "cybersecurity", bioPolicy: "biological safety", misalignmentPolicyViolation: "model behaviour" };
+
 export function codexUserError(value: string, route: CodexRoute, codexErrorInfo?: unknown): string {
+  // OpenAI's own words for these can mention authorized access, which would read as a sign-in problem
+  if (codexPolicyRefusal(codexErrorInfo)) {
+    const named = POLICY_NAMES[codexErrorCode(codexErrorInfo)!.split(":")[0]!];
+    return `OpenAI refused this request under its ${named} usage policy. Ask in another way, or switch this bot to another AI.`;
+  }
   if (route === "plan" && codexAccountRefusedModel(value, route)) {
     return "This model isn't available on your ChatGPT plan, so it's now hidden from this account's model list. Pick another model.";
   }

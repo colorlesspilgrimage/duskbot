@@ -279,6 +279,13 @@ export function ComputerPanel({
   // the card wakes from its first frame: a click before the status (or this code) arrived waits here for it
   const wakeKey = `${profileBot.id}:${profileBot.threadId}`;
   const [queuedWake, setQueuedWake] = useState<string | null>(() => inline && takeQueuedComputerWake(profileBot.id) ? wakeKey : null);
+  // the wake button leaves while a wake waits and a new one comes back if it never woke: the keyboard goes back onto it
+  const refocusWake = useRef(false);
+  const wakeButton = useCallback((node: HTMLButtonElement | null) => {
+    if (!node || !refocusWake.current) return;
+    refocusWake.current = false;
+    if (!document.activeElement || document.activeElement === document.body) node.focus({ preventScroll: true });
+  }, []);
   const [storedPanelView, setPanelView] = useState<ComputerPanelView>(() => readComputerPanelView(bot.id));
   const tabsContext = { browser: storedPanelView === "browser" || profileBot.computer === "browser" };
   const panelTabs = computerPanelTabs(tabsContext);
@@ -1275,7 +1282,7 @@ export function ComputerPanel({
       <div data-inline-computer="" data-stage={stage}>
         <div data-panel-screen="" aria-busy={stage === "loading" || undefined} className={COMPUTER_FRAME_CLASS} style={{ aspectRatio: String(screenAspect) }}>
           {wakeRequested ? null : frame ?? (
-            <button type="button" data-panel-action="open-computer" data-stage={stage} onClick={wake} disabled={waking || (phase === "off" && !noComputer) || needsAdmin || (phase === "error" && !vpsStatus?.configured)}
+            <button type="button" ref={wakeButton} data-panel-action="open-computer" data-stage={stage} onClick={(event) => { refocusWake.current = document.activeElement === event.currentTarget; wake(); }} disabled={waking || (phase === "off" && !noComputer) || needsAdmin || (phase === "error" && !vpsStatus?.configured)}
               aria-label={frameActionLabel}
               className={COMPUTER_WAKE_BUTTON_CLASS}>
               <AsleepMascot bot={bot} />

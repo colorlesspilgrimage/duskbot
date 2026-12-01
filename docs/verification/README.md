@@ -31,7 +31,9 @@ and `DUSK_OPENAI_LIVE_KEY` crosses only with it, so that key can only ever
 reach the fake. The chat-app fakes' `DUSK_TELEGRAM_API_URL`, `DUSK_DISCORD_API_URL` and
 `DUSK_TWILIO_API_URL` cross the same way, loopback only, and
 `DUSK_WEBHOOK_PUBLIC_URL` crosses only as an https origin on the reserved
-`.invalid` domain ([SMS](sms.md)).
+`.invalid` domain ([SMS](sms.md)). `DUSK_ARTIFACTS=1` crosses as itself: Artifacts
+(the bot tools, `/api/artifacts`, `features.artifacts` in the config status) ship
+off and are on in the fixture only with it.
 
 Pass the printed URL explicitly from a second terminal:
 
@@ -81,6 +83,7 @@ Use only mapped, tested commands:
 - [SMS (Twilio) chat channel](sms.md)
 - [Task fidelity: right place, right route, draft first](task-fidelity.md)
 - [Browser bench: hard real-world pages through the real browser](browser-bench.md)
+- [Browser feel: frame rate and latency of the live view](browser-feel.md)
 - [Chat widgets: prompts to try with a real bot](widget-prompts.md)
 - [Phone web app installation and safe areas](phone-web-app.md)
 - [Phone sync: pairing, relay and companion routes](mobile-sync.md)

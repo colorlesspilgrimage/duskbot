@@ -5,6 +5,7 @@ import { setUploadRoute } from "@/lib/upload-request";
 import { forgetLocalVoiceCall } from "@/lib/voice-call/availability";
 import { limitSendAttempts } from "@/state/optimistic-send";
 import { forgetWorkspaceAnswers, noteWorkspaceAnswer, placeAnswered } from "../connection/reachability";
+import { noteRouteChanged } from "@/lib/route-change";
 
 export type PhoneTransport =
   | { kind: "same-origin" | "bearer"; origin: string; token?: string }
@@ -313,6 +314,15 @@ export async function nativeBody(body: BodyInit | null | undefined, contentType:
   return new File([await new Response(body).arrayBuffer()], "body", { type });
 }
 
+/** CapacitorHttp 8 sends every non-GET fetch through native http, which reads a body that is not JSON as text (Android's
+ * `HttpRequestHandler.readData`), turning every byte above 0x7F into U+FFFD; DuskStream hands bodies back byte for byte.
+ * These POSTs answer with a file's bytes. */
+export function answersWithBytes(method: string, pathname: string): boolean {
+  const verb = method.toUpperCase();
+  if (verb === "GET" || verb === "HEAD") return false;
+  return /^\/api\/threads\/[^/]+\/messages\/[^/]+\/file$/.test(pathname) || pathname === "/api/tts/speak";
+}
+
 /** `onGone`: the relay no longer has this phone's channel, so only pairing again brings the workspace back. */
 export function installTransport(transport: PhoneTransport, onGone?: () => void): () => void {
   if (transport.kind === "same-origin") return () => {};
@@ -329,14 +339,17 @@ export function installTransport(transport: PhoneTransport, onGone?: () => void)
   });
   const sendWorkspace = transport.kind === "relay" ? overRelay(relayFetch(transport.channel, transport.token)) : originalFetch.bind(window);
   // every answer from the place proves it is reachable, whatever the live stream is doing
-  const fetchWorkspace: typeof fetch = (input, init) => sendWorkspace(input, init).then((response) => {
+  const noteAnswer = (response: Response) => {
     if (placeAnswered(response)) noteWorkspaceAnswer();
     else if (goneAnswer(response)) markCloudGone();
     return response;
-  });
+  };
+  const fetchWorkspace: typeof fetch = (input, init) => sendWorkspace(input, init).then(noteAnswer);
+  const sendBytes = streamFetch.bind(window);
+  const fetchBytes: typeof fetch = (input, init) => sendBytes(input, init).then(noteAnswer);
   forgetWorkspaceAnswers();
   forgetCloudGone();
-  const context = { transport, streamFetch: inPage(transport) ? fetchWorkspace : streamFetch.bind(window) };
+  const context = { transport, streamFetch: inPage(transport) ? fetchWorkspace : sendBytes };
   const probeAsleep = transport.kind === "bearer" ? asleepProbe(fetchWorkspace, origin, transport.token ?? "") : undefined;
   installed = context;
   const patchedFetch: typeof fetch = async (input, init) => {
@@ -349,8 +362,9 @@ export function installTransport(transport: PhoneTransport, onGone?: () => void)
       : await nativeBody(request ? request.body && await request.clone().arrayBuffer() : init?.body, headers.get("Content-Type"));
     // redirects must not carry the workspace credential to a different origin, including through native http.
     const options: RequestInit = { ...(request ? {} : init), headers, credentials: "omit", mode: "cors", redirect: "error", ...(body != null && !request ? { body } : {}) };
-    if (request) return fetchWorkspace(new Request(new Request(url, request), options), body != null ? { body } : undefined);
-    return fetchWorkspace(url, options);
+    const send = transport.kind === "bearer" && answersWithBytes(request?.method ?? init?.method ?? "GET", new URL(url).pathname) ? fetchBytes : fetchWorkspace;
+    if (request) return send(new Request(new Request(url, request), options), body != null ? { body } : undefined);
+    return send(url, options);
   };
   const sources = new Set<BearerEventSource>();
   const PatchedEventSource = new Proxy(OriginalEventSource, {
@@ -395,6 +409,7 @@ export function installTransport(transport: PhoneTransport, onGone?: () => void)
   }) : () => {};
   const stopMedia = installMedia();
   const stopSendLimit = limitSendAttempts(PHONE_SEND_ATTEMPT_MS);
+  noteRouteChanged();
   let stopped = false;
   return () => {
     if (stopped) return;

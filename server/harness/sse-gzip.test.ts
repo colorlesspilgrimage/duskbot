@@ -3,7 +3,7 @@ import { createGunzip } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { openEventStream, type EventStreamOut } from "./sse-gzip.ts";
-import { gzipTunnelReplies } from "./tunnel-gzip.ts";
+import { gzipTunnelReplies } from "../../shared/tunnel-gzip.ts";
 
 const HEADERS = { "content-type": "text/event-stream", "cache-control": "no-cache" };
 let server: Server | null = null;

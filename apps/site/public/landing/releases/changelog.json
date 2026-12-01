@@ -2,6 +2,27 @@
   "v": 1,
   "releases": [
     {
+      "version": "0.2.39",
+      "date": "2026-12-01",
+      "title": "A faster phone, a smoother browser, and fixes",
+      "items": [
+        {"text": "A paused dusk cloud says so, with the date its bots and chats are kept until and a button to buy it back.", "area": "all", "kind": "better", "icon": "cloud"},
+        {"text": "Text on iPhone no longer grows each time you come back to the app.", "area": "phone", "kind": "fixed", "icon": "phone"},
+        { "text": "The phone opens about twice as fast, and a notification opens its chat sooner.", "area": "phone", "kind": "new", "icon": "bolt" },
+        { "text": "Hold a chat and pick Reorder chats to drag your phone's list into any order, the same order as your Mac.", "area": "phone", "kind": "new", "icon": "chat" },
+        { "text": "The bot's browser scrolls up to twice as smoothly over a cloud connection, and your first click lands faster.", "area": "all", "kind": "better", "icon": "eye" },
+        { "text": "The bot's browser shows its loading bar the moment you press Enter.", "area": "desktop", "kind": "better", "icon": "eye" },
+        { "text": "Videos, audio and PDFs a bot sends now open on Android.", "area": "phone", "kind": "fixed", "icon": "file" },
+        { "text": "Add another account on iPhone has a working back button.", "area": "phone", "kind": "fixed", "icon": "phone" },
+        { "text": "A bot's server SSH alias is back under its panel > Advanced > Access.", "area": "desktop", "kind": "fixed", "icon": "key" },
+        { "text": "A bot no longer writes the same answer twice under Continuing.", "area": "all", "kind": "fixed", "icon": "chat" },
+        { "text": "OpenCode on Windows no longer fails every turn as crashed.", "area": "desktop", "kind": "fixed", "icon": "check" },
+        { "text": "Codex policy refusals say so, instead of asking you to sign in again.", "area": "all", "kind": "fixed", "icon": "key" },
+        { "text": "A reply you stop while it's still setting up ends quietly instead of failing.", "area": "all", "kind": "fixed", "icon": "check" },
+        { "text": "Pages a bot makes can no longer reveal your IP address.", "area": "all", "kind": "fixed", "icon": "check" }
+      ]
+    },
+    {
       "version": "0.2.38",
       "date": "2026-11-30",
       "title": "Delete side chats, and sign-in and update fixes",

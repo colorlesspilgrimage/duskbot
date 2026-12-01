@@ -58,7 +58,7 @@ import { cliExitCode, rpcFailureCode } from "../../shared/usage-signals.ts";
 import { CodexDeviceAuthController } from "./codex-device-auth.ts";
 import { codexAccountEmail, codexHome } from "./codex-identity.ts";
 import { boundedLabel, containsControlCharacter, mcpAppApprovalForm, plainRecord } from "./codex-app-approval.ts";
-import { archivedNativeCodexThread, CODEX_MISSING_CREDENTIALS, CODEX_SIGN_IN_EXPIRED, codexLimitFacts, codexNotSignedIn, CodexRpcError, codexSignInExpired, codexAccountRefusedModel, codexSignInDead, codexSignInRefused, codexErrorCode, codexUserError, missingNativeCodexThread, type CodexRoute } from "./codex-errors.ts";
+import { archivedNativeCodexThread, CODEX_MISSING_CREDENTIALS, CODEX_SIGN_IN_EXPIRED, codexLimitFacts, codexNotSignedIn, CodexRpcError, codexSignInExpired, codexAccountRefusedModel, codexSignInDead, codexSignInRefused, codexErrorCode, codexPolicyRefusal, codexUserError, missingNativeCodexThread, type CodexRoute } from "./codex-errors.ts";
 import { codexLoginCheck, codexLoginStatus, enterCodexRenewal, codexSignInIdentity, storedCodexLogin } from "./codex-login.ts";
 import { keyRejected, noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
 import { classifyResumeFailure, mayReplay, rebuiltSessionNotice, recoveryPromptFor } from "../resume-recovery.ts";
@@ -719,7 +719,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const state = {
         settled: false,
         lastError: "",
-        lastErrorSetup: false, signInRefused: false,
+        lastErrorSetup: false, signInRefused: false, policyRefused: false,
         retryError: "",
         authRecovery: false,
         lastText: "",
@@ -1075,12 +1075,12 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         return true;
       };
       const turnError = (error: { message?: unknown; codexErrorInfo?: unknown }) => {
-        const raw = String(error.message);
-        const refused = chatgptTurn && loginMark() !== null && (codexSignInRefused(error) ||
+        const raw = String(error.message), policy = codexPolicyRefusal(error.codexErrorInfo);
+        const refused = !policy && chatgptTurn && loginMark() !== null && (codexSignInRefused(error) ||
           (state.authRecovery && !/\b403\b|forbidden/i.test(raw) && /\b401\b|unauthorized/i.test(raw)));
         if ((abandoned && refusedModelRetried) || retryLoginRace(raw, refused)) return; // a relaunched attempt's last words
         // a refused sign-in is a sign-out; a model ChatGPT refused this account (a CLI older than it) runs once more, unseen, on the default
-        if (refused) state.signInRefused = true;
+        if (refused) state.signInRefused = true; else if (policy) { state.policyRefused = true; console.warn(`codex: OpenAI refused a request under a usage policy: ${raw.slice(0, 300)}`); }
         else if (route === "own" && !refusedModelRetried && !state.streamed && attempt < RETRY_MAX_ATTEMPTS - 1 && codexAccountRefusedModel(raw, route)) {
           hideRefusedModel(raw);
           const usable = codexUsableModel(models, ownRefused);
@@ -1088,7 +1088,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         }
         if (refused) loginRefused(); else if (chatgptTurn && CODEX_MISSING_CREDENTIALS.test(raw)) loginCheck.forget();
         const message = refused ? codexSignInExpired(raw) : codexUserError(raw, route, error.codexErrorInfo);
-        const setup = refused || classifyError({ text: raw }).reason === "auth";
+        const setup = refused || (!policy && classifyError({ text: raw }).reason === "auth");
         if (message === state.lastError && (state.lastErrorSetup || !setup)) return;
         state.lastError = message;
         state.lastErrorSetup ||= setup;
@@ -1281,7 +1281,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             if (abandoned) break;
             reportUnsupportedCalls(rolloutAt, (message) => emit({ ...base(threadId, turnId), type: "runtime.notice", message }));
             void settle(t.status === "completed", t.status === "completed" ? null : state.signInRefused ? "auth_required" :
-              (classifyError({ text: state.lastError }).reason === "provider_safety" ? "provider_safety" : (state.lastError || t.status || "failed")), true);
+              (state.policyRefused || classifyError({ text: state.lastError }).reason === "provider_safety" ? "provider_safety" : (state.lastError || t.status || "failed")), true);
             break;
           }
           case "error": {

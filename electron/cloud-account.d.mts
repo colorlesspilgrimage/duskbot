@@ -281,7 +281,7 @@ export declare const UPGRADE_SOURCES: readonly string[];
 export declare function accountProfile(account: unknown): { name?: string; avatarUrl?: string; avatar?: string };
 /** Only this Admin's own /handoff (or /dashboard/handoff) page with a one-time `#t=` token; anything else is null. */
 export declare function handoffDestination(value: unknown, origin: string): string | null;
-export type CloudHandoffPage = "plans" | "home" | "workspace" | "cloud" | "billing" | "account" | "usage";
+export type CloudHandoffPage = "plans" | "home" | "workspace" | "cloud" | "billing" | "account" | "usage" | "artifacts";
 export declare const HANDOFF_PAGES: Readonly<Record<CloudHandoffPage, string>>;
 export type CloudWebHandoffResult = { opened: true; fallback?: true } | { opened: false } | { signedOut: true };
 export declare function checkoutDestination(value: unknown, options?: { fixture?: boolean; staging?: boolean; custom?: boolean }): string | null;
@@ -325,7 +325,9 @@ export interface CloudAccountClient {
   /** Opens a website page signed in as this account (a one-time /handoff link); `fallback` when the Admin had none and the
    * plain page opened. `page` defaults to "plans", which alone takes `plan` ("plus" or "pro") and `source` (one of
    * CHECKOUT_SOURCES); "workspace" takes `workspaceId`. */
-  webHandoff(input?: { page?: CloudHandoffPage; plan?: "plus" | "pro"; source?: string; workspaceId?: string }): Promise<CloudWebHandoffResult>;
+  /** `open`: where the signed-in link goes instead of the system browser (an artifacts window). */
+  webHandoff(input?: { page?: CloudHandoffPage; plan?: "plus" | "pro"; source?: string; workspaceId?: string; artifactId?: string; open?: (url: string) => unknown }): Promise<CloudWebHandoffResult>;
+  accountOrigin(): string;
   offer(): Promise<import("./cloud-home.mjs").CloudOffer | null>;
   checkout(plan: string, source: string): Promise<CloudCheckoutResult>;
   /** `recover`: "Can't sign in?": the mail also names the ways this address signs in. */
@@ -403,6 +405,7 @@ export interface CloudAccountClient {
   /** This sign-in's own X research relay access while its plan is paid; null without one. */
   xResearchAccess(): Promise<{ url: string; token: string } | null>;
   pagesAccess(): Promise<{ url: string; token: string } | null>;
+  artifactsAccess(): Promise<{ url: string; token: string; expiresAt: number } | null>;
   xIndexAccess(): Promise<{ url: string; token: string } | null>;
   /** Another account takes over: nothing more is asked or written for this sign-in. */
   quiesce(): void;

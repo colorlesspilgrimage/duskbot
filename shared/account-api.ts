@@ -246,10 +246,11 @@ export const HANDOFF_PLANS = ["plus", "pro"] as const;
 /** `source` is one of billing's CHECKOUT_SOURCES; the page it opens is built by the service from these, never sent. */
 /** the website pages an app opens signed in: "plans" is billing with an optional plan and source, "workspace" a workspace
  * of the account (workspaceId), the rest the page of that name. */
-export const HANDOFF_PAGES = { plans: "/billing", home: "/", workspace: "/", cloud: "/cloud", billing: "/account#billing", account: "/account", usage: "/usage" } as const;
+export const HANDOFF_PAGES = { plans: "/billing", home: "/", workspace: "/", cloud: "/cloud", billing: "/account#billing", account: "/account", usage: "/usage", artifacts: "/artifacts" } as const;
 export type HandoffPage = keyof typeof HANDOFF_PAGES;
 /** `token`: one the app made itself, so it opens the browser on `${handoffUrl}#t=<token>` before this request lands (the page waits for it) */
-export interface WebHandoffRequest { next: HandoffPage; plan?: (typeof HANDOFF_PLANS)[number]; source?: string; workspaceId?: string; token?: string }
+/** `artifactId`: with next "artifacts", the artifact to open at artifacts.dusk.bot once the browser is signed in. */
+export interface WebHandoffRequest { next: HandoffPage; plan?: (typeof HANDOFF_PLANS)[number]; source?: string; workspaceId?: string; artifactId?: string; token?: string }
 /** `url` is `${publicUrl}${pageBase}/handoff#t=<token>`: the token only in the fragment, single use, about two minutes. */
 export interface WebHandoffAnswer { v: 1; url: string; expiresAt: number }
 /** `next` is an app path (no page base) built from the issued link, e.g. "/billing?plan=pro&src=app_computer_move". */

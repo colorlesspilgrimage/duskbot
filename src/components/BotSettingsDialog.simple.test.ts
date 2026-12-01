@@ -354,6 +354,16 @@ describe("the bot panel in Simple mode", () => {
     expect(rendered.html).not.toContain(">Advanced features<");
   });
 
+  it("offers where the bot works under Access on a desktop, where the Computer tab has no such row, and not on dusk cloud", () => {
+    const bot = makeBot();
+    const rendered = settingsPage(bot);
+    expect(rendered.html).toContain('data-panel-page="where"');
+    click(find(rendered, "data-panel-page", "where"));
+    expect(onOpen).toHaveBeenLastCalledWith("where");
+    fixture.storeState = { ...fixture.storeState, config: { cloudHome: true } };
+    expect(settingsPage(bot).html).not.toContain('data-panel-page="where"');
+  });
+
   it("drills into a page and back, naming where Back goes", () => {
     const bot = makeBot();
     (ofType(panel(bot), DetailsTab)!.props.onOpen as (page: string) => void)("routines");
@@ -609,14 +619,14 @@ describe("the Details tab", () => {
 });
 
 describe("the Bot settings page", () => {
-  it("leads with what the bot knows, then the rest and the actions in the list, and leaves where it works to the Computer tab", () => {
+  it("leads with what the bot knows, then the rest, where it works and the actions in the list", () => {
     const rendered = settingsPage(makeBot());
     expect(rendered.html).not.toContain('data-panel-card="model"');
     const order = ['data-panel-card="uses"', 'data-panel-card="access"', 'data-panel-card="actions"'].map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     const pages = [...rendered.html.matchAll(/data-panel-page="(\w+)"/g)].map((match) => match[1]);
-    expect(pages).toEqual(["identity", "instructions", "memory", "skills", "sessions", "tools", "permissions", "folder", "backups"]);
+    expect(pages).toEqual(["identity", "instructions", "memory", "skills", "sessions", "where", "tools", "permissions", "folder", "backups"]);
     expect(rendered.html).not.toContain('data-panel-advanced="settings"');
     for (const page of pages) {
       click(find(rendered, "data-panel-page", page));

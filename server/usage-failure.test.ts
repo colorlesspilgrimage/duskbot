@@ -54,6 +54,13 @@ describe("opencode (ACP)", () => {
     expect(failureOf(serverLine(undefined, "server.freeModel.noReply")).reason).toBe("no_reply");
   });
 
+  it("books Codex's usage-policy refusals as refused, not as a sign-in problem", () => {
+    const said = "This request has been flagged for possible cybersecurity risk. Unauthorized security testing is not allowed; for authorized work, apply for trusted access.";
+    expect(failureOf(said, { code: "cyberPolicy" })).toEqual({ reason: "refused", detail: "cyberPolicy" });
+    expect(failureOf(said, { code: "misalignmentPolicyViolation" }).reason).toBe("refused");
+    expect(failureOf("OpenAI refused this request under its cybersecurity usage policy. Ask in another way, or switch this bot to another AI.").reason).toBe("refused");
+  });
+
   it("reads its JSON-RPC errors with the provider code and error class", () => {
     expect(failureOf("Internal error: Invalid API key. (session/prompt, service: session, APIError)", { code: "invalid_credentials" }))
       .toEqual({ reason: "auth", detail: "invalid_credentials:APIError" });
@@ -225,6 +232,16 @@ describe("a cli that quit before its result, for every cli engine", () => {
     expect(cliExitCode({ code: 127, output: false })).toBe("cli_missing:exit_127:no_output");
     expect(cliExitCode({ code: 1, output: false, version: [2, 1, 140] })).toBe("cli_exit_early:exit_1:no_output:v2_1_140");
     expect(cliExitCode({ code: null, signal: "SIGTERM", output: false, version: "/Users/jane/bin/copilot" })).toBe("cli_exit_early:sigterm:no_output");
+  });
+
+  it("reads a Windows exception's exit code (an NTSTATUS) as a crash and keeps the code, Ctrl+C aside", () => {
+    expect(cliExitCode({ code: 3221225501, output: false, version: "1.19.4" })).toBe("crashed:exit_3221225501:no_output:v1_19_4");
+    expect(cliExitCode({ code: -1073741819, output: true })).toBe("crashed:exit_neg1073741819:after_output");
+    expect(cliExitCode({ code: 3221225786, output: false })).toBe("cli_exit_early:exit_3221225786:no_output");
+    expect(failureOf("OpenCode exited 3221225477 before it answered: it crashed (access violation)")).toEqual({ reason: "crashed", detail: "exit_3221225477" });
+    expect(failureOf("OpenCode exited 3221225786 before it answered: it was stopped").reason).not.toBe("crashed");
+    expect(failureOf("spawn failed: spawn EINVAL")).toEqual({ reason: "crashed", detail: "einval" });
+    expect(failureOf("spawn failed: spawn UNKNOWN")).toEqual({ reason: "crashed", detail: "spawn_unknown" });
   });
 
   it.each([

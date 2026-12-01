@@ -2,16 +2,18 @@ import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, ty
 import { ActiveConnection } from "./connection/active";
 import { PhoneUpdateLine } from "./connection/PhoneUpdateLine";
 import { motion, useTransform, type MotionValue } from "motion/react";
-import { BellDot, Check, ChevronDown, MonitorSmartphone, Pin, PinOff, Plus, RotateCcw, Search, Star, UserRound } from "../icons";
-import { api, retryLoad, useStore, type Bot, type Group } from "@/state/store";
+import { BellDot, Check, ChevronDown, GripVertical, Loader2, MonitorSmartphone, Pin, PinOff, Plus, RotateCcw, Search, Star, UserRound } from "../icons";
+import { api, backgroundSyncing, retryLoad, useStore, type Bot, type Group } from "@/state/store";
+import { dataShown } from "@/state/saved-chat-list";
 import { BotAvatar, MausAvatar } from "@/components/Avatar";
-import { MascotLoader } from "@/components/MascotLoader";
+import { MascotLoader, loaderRecentlyShown } from "@/components/MascotLoader";
 import { GroupAvatar, useGroupYou } from "@/components/GroupAvatar";
 import { UserFace } from "@/components/UserAvatar";
 import { useMobileAccount } from "./account/AccountGate";
 import { botPreview, groupPreview, lastPreviewable, sidebarPreviewMessages } from "@/components/sidebar-preview";
 import { SidebarWorkingWord } from "@/components/SidebarWorkingStep";
-import { partitionSidebarBots, withPrimaryTile } from "@/lib/sidebar-layout";
+import { BOTS_SECTION_ID, partitionSidebarBots, userSectionId, withPrimaryTile } from "@/lib/sidebar-layout";
+import { botRowDropClass, useSidebarBotDrag } from "@/components/SidebarBotDrag";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { stateForBot } from "@/lib/mascot";
@@ -116,6 +118,7 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
   const listRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState<{ entry: Entry; rect: DOMRect; pinnedTile: boolean; source: HTMLElement | null } | null>(null);
+  const [reordering, setReordering] = useState(false);
 
   const kept = useRef(new Map<string, Entry>());
   const { pinned, pinnedEntries, entries, alwaysFirstTileId } = useMemo(() => {
@@ -140,7 +143,8 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
         return { kind: "group", id: group.id, group, members, at: lastAt(group), preview: groupPreview(group, state.bots, state.instances), unread: Boolean(group.unread) };
       }),
     ];
-    rows.sort((a, b) => b.at - a.at);
+    // bots keep the saved order the desktop's sidebar uses; group chats, which have none, follow by their newest message
+    rows.sort((a, b) => (a.kind === "group" ? 1 : 0) - (b.kind === "group" ? 1 : 0) || (a.kind === "group" && b.kind === "group" ? b.at - a.at : 0));
     const tiles = top.map((bot) => keep(botEntry(bot, state.instances)));
     const listed = rows.map(keep);
     kept.current = next;
@@ -149,11 +153,24 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
 
   const { folders, loose } = useMemo(() => homeFolders(entries, (entry) => entry.kind === "bot" ? entry.bot.section : entry.group.section), [entries]);
   const folding = useCollapsedFolders();
+  const quiet = useCallback(() => {}, []);
+  const botDrag = useSidebarBotDrag({ dispatch, announce: quiet, onNamed: quiet, onRenamed: quiet, onError: quiet, onCancelled: quiet });
+  const botsOf = (list: readonly Entry[]) => list.flatMap((entry) => (entry.kind === "bot" ? [entry.bot] : []));
+  const departments = folders.map((folder) => folder.name);
+  const drops = botDrag.arrange({ enabled: reordering, main: botsOf(loose), sectioned: folders.flatMap((folder) => botsOf(folder.entries)), departments, bots: state.bots, taken: departments });
+  const dropZone = (sectionId: string) => ({ "data-sidebar-section-id": sectionId, ...(reordering && drops.list(sectionId) !== undefined ? { "data-bot-drop-list": drops.list(sectionId) } : {}) });
+  const dragRow = (entry: Entry) => {
+    if (!reordering || entry.kind !== "bot") return {};
+    const { botDrag: drag, botDragging } = drops.row(entry.id);
+    return drag ? { "data-bot-reorder-row": entry.id, ...drag.row(entry.id), className: botRowDropClass(botDragging) } : {};
+  };
   useListFlip(listRef, `${pinned.length}|${folders.map((folder) => `${folder.name}:${folding.collapsed(folder.name) ? "-" : folder.entries.map((entry) => entry.id).join(",")}`).join("|")}|${loose.map((entry) => entry.id).join(",")}`);
   // the loader hops away as the chats arrive under it; it never comes back once gone
-  const [listIn, setListIn] = useState(state.hydrated === true);
-  const [loaderGone, setLoaderGone] = useState(state.hydrated === true);
-  const sawLoader = useRef(!state.hydrated);
+  const shown = dataShown(state);
+  const [listIn, setListIn] = useState(shown);
+  const [loaderGone, setLoaderGone] = useState(shown);
+  const sawLoader = useRef(!shown);
+  const [loaderResumed] = useState(loaderRecentlyShown);
   const reveal = useCallback((el: HTMLDivElement | null) => {
     if (el && sawLoader.current) { sawLoader.current = false; revealOnce(el); }
   }, []);
@@ -171,6 +188,7 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
         ? { key: "read", label: t("sidebar.grok.markRead"), icon: <Check size={18} />, onSelect: () => { void markBotRead(bot, api, (updated) => dispatch({ type: "botPatched", bot: updated })).catch(() => {}); } }
         : { key: "unread", label: t("sidebar.grok.markUnread"), icon: <BellDot size={18} />, onSelect: () => dispatch({ type: "markUnread", botId: bot.id }) });
     }
+    list.push({ key: "reorder", label: t("mobile.home.reorder"), icon: <GripVertical size={18} />, onSelect: () => setReordering(true) });
     list.push({ key: "profile", label: t("mobile.home.openProfile"), icon: <UserRound size={18} />, onSelect: () => onOpenSheet({ kind: "profile", id: entry.id }) });
     if (platform.share) {
       list.push({ key: "desktop", label: t("mobile.home.openOnDesktop"), icon: <MonitorSmartphone size={18} />, onSelect: () => { void platform.share?.({ title: entry.kind === "bot" ? entry.bot.name : entry.group.name, url: desktopLink }); } });
@@ -215,10 +233,15 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
           <div ref={listRef} style={{ paddingTop: listTop }} className="pb-[calc(var(--m-safe-bottom)+24px)]">
             {state.hydrated && <ConnectionProblemCard notice={live.notice} place={live.place} trying={live.trying} onRetry={live.retry} />}
             {state.hydrated && <PhoneUpdateLine connection={connection} />}
-            {!state.hydrated || !listIn ? (state.loadFailed ? (
-              <EmptyState tone="error" art="signpost" className="pt-16" title={t("mobile.home.loadFailedTitle")} body={t(offline ? "mobile.home.loadFailedOffline" : "mobile.home.loadFailedBody")}
-                action={{ label: t("mobile.home.retry"), icon: <RotateCcw size={17} aria-hidden />, onClick: retryLoad }} />
-            ) : null) : pinned.length + entries.length === 0 ? (
+            {reordering && (
+              <div data-home-reorder="" className="flex items-center gap-3 px-5 pb-2 pt-1">
+                <p className="min-w-0 flex-1 text-[15px] leading-5 text-ink-secondary">{t("mobile.home.reorderHint")}</p>
+                <button type="button" onClick={() => setReordering(false)} className="mobile-press flex h-9 shrink-0 items-center rounded-full bg-ink px-4 text-[15px] font-medium text-app">{t("common.done")}</button>
+              </div>
+            )}
+            {state.loadFailed && <EmptyState tone="error" art="signpost" className={shown ? "pb-4 pt-2" : "pt-16"} title={t("mobile.home.loadFailedTitle")} body={t(offline ? "mobile.home.loadFailedOffline" : "mobile.home.loadFailedBody")}
+              action={{ label: t("mobile.home.retry"), icon: <RotateCcw size={17} aria-hidden />, onClick: retryLoad }} />}
+            {!shown || !listIn ? null : pinned.length + entries.length === 0 ? (
               <EmptyState mascot="blue" className="pt-20" title={t("mobile.home.emptyTitle")} body={t("mobile.home.emptyBody")}
                 action={{ label: t("mobile.home.emptyAction"), icon: <Plus size={18} aria-hidden />, onClick: () => onOpenSheet({ kind: "create" }) }} />
             ) : (
@@ -238,9 +261,9 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
                 {entries.length > 0 ? (
                   <>
                   {folders.map((folder) => {
-                    const open = !folding.collapsed(folder.name);
+                    const open = reordering || !folding.collapsed(folder.name);
                     return (
-                      <section key={`folder:${folder.name}`} data-home-folder={folder.name}>
+                      <section key={`folder:${folder.name}`} data-home-folder={folder.name} {...dropZone(userSectionId(folder.name))}>
                         <button type="button" aria-expanded={open} onClick={() => folding.toggle(folder.name)}
                           className="flex min-h-11 w-full items-center gap-1.5 px-5 pt-2 text-left text-[15px] text-ink-secondary">
                           <span className="min-w-0 truncate">{folder.name}</span>
@@ -250,8 +273,8 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
                         {open && (
                           <ul role="list" aria-label={folder.name} className="px-2">
                             {folder.entries.map((entry) => (
-                              <li key={entry.id} data-flip-key={entry.id}>
-                                <HomeRow entry={entry} onOpen={onOpenChat} onMenu={openMenu} native={native} />
+                              <li key={entry.id} data-flip-key={entry.id} {...dragRow(entry)}>
+                                <HomeRow entry={entry} onOpen={onOpenChat} onMenu={openMenu} native={native} reordering={reordering} />
                               </li>
                             ))}
                           </ul>
@@ -261,13 +284,15 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
                   })}
                   {loose.length > 0 && (pinned.length > 0 || folders.length > 0) && <h2 className="px-5 pb-1 pt-3 text-[15px] text-ink-secondary">{t("mobile.home.chats")}</h2>}
                   {loose.length > 0 && (
-                    <ul role="list" aria-label={t("mobile.home.chats")} className="px-2">
-                      {loose.map((entry) => (
-                        <li key={entry.id} data-flip-key={entry.id}>
-                          <HomeRow entry={entry} onOpen={onOpenChat} onMenu={openMenu} native={native} />
-                        </li>
-                      ))}
-                    </ul>
+                    <section {...dropZone(BOTS_SECTION_ID)}>
+                      <ul role="list" aria-label={t("mobile.home.chats")} className="px-2">
+                        {loose.map((entry) => (
+                          <li key={entry.id} data-flip-key={entry.id} {...dragRow(entry)}>
+                            <HomeRow entry={entry} onOpen={onOpenChat} onMenu={openMenu} native={native} reordering={reordering} />
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
                   )}
                   </>
                 ) : (
@@ -285,7 +310,7 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
 
       {!loaderGone && !state.loadFailed && (
         <div data-home-loader="" className="pointer-events-none absolute inset-0 z-[4] flex items-center justify-center">
-          <MascotLoader naps={false} leaving={state.hydrated === true} waking={state.loadWaking === true} onExit={() => setListIn(true)} onGone={() => setLoaderGone(true)} />
+          <MascotLoader naps={false} resumed={loaderResumed} leaving={shown} waking={state.loadWaking === true} onExit={() => setListIn(true)} onGone={() => setLoaderGone(true)} />
         </div>
       )}
       <div aria-hidden className={cn("mobile-edge pointer-events-none absolute inset-x-0 top-0 z-[5] bg-gradient-to-b", systemBar ? "h-[calc(var(--m-safe-top)+16px)]" : "h-[calc(var(--m-safe-top)+72px)]", "from-app from-60% to-transparent transition-opacity duration-150", scrolled ? "opacity-100" : "opacity-0")} />
@@ -300,7 +325,9 @@ export function HomeScreen({ onOpenChat, onOpenSheet }: { onOpenChat: (id: strin
             ? <UserFace account={face} size={40} className="size-full" />
             : <span className="text-[14px] font-semibold">{you?.initials ?? <UserRound size={19} />}</span>}
         </RoundButton>
-        <div className="flex-1" />
+        <div className="flex min-w-0 flex-1 items-center">
+          {backgroundSyncing(state) && <Loader2 size={14} data-home-syncing className="shrink-0 animate-spin text-ink-tertiary motion-reduce:animate-none" aria-label={t("sidebar.syncing")} />}
+        </div>
         <ConnectionPill notice={live.notice} trying={live.trying} onRetry={live.retry} testId="mobile-connection-status" />
         <RoundButton floating glass data-home-glass="search" label={t("mobile.home.search")} onClick={() => onOpenSheet({ kind: "search" })} className="pointer-events-auto"><Search size={19} strokeWidth={1.9} /></RoundButton>
         <RoundButton floating glass data-home-glass="newBot" label={t("mobile.home.newBot")} onClick={() => onOpenSheet({ kind: "create" })} className="pointer-events-auto"><Plus size={21} strokeWidth={1.9} /></RoundButton>
@@ -381,10 +408,18 @@ export function unreadRowLabel(name: string, entry: Pick<Entry, "unread" | "at" 
   return [t("mobile.home.unreadChat", { name }), entry.at > 0 ? listTime(entry.at) : "", entry.preview.trim()].filter(Boolean).join(", ");
 }
 
-const HomeRow = memo(function HomeRow({ entry, onOpen, onMenu, native }: { entry: Entry; onOpen: (id: string) => void; onMenu: (entry: Entry, rect: DOMRect, source: HTMLElement | null) => void; native?: (entry: Entry) => NativePress }) {
+const HomeRow = memo(function HomeRow({ entry, onOpen, onMenu, native, reordering = false }: { entry: Entry; onOpen: (id: string) => void; onMenu: (entry: Entry, rect: DOMRect, source: HTMLElement | null) => void; native?: (entry: Entry) => NativePress; reordering?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
-  useLongPress(ref, (rect) => onMenu(entry, rect, ref.current), true, native?.(entry));
+  useLongPress(ref, (rect) => onMenu(entry, rect, ref.current), !reordering, native?.(entry));
   const name = entry.kind === "bot" ? entry.bot.name : entry.group.name;
+  if (reordering) {
+    return (
+      <div data-home-reorder-row={entry.id} data-no-swipe="" className={cn("flex items-center rounded-[18px] [touch-action:pan-y]", entry.kind === "group" && "opacity-55")}>
+        <span className="min-w-0 flex-1"><RowFace entry={entry} /></span>
+        {entry.kind === "bot" && <span aria-hidden className="flex size-11 shrink-0 items-center justify-center text-ink-tertiary"><GripVertical size={20} /></span>}
+      </div>
+    );
+  }
   return (
     <button
       ref={ref}

@@ -11,7 +11,7 @@ import { parseArgs } from "node:util";
 import { client } from "../memory-eval/client.ts";
 import { gatewayFromEnv, launchSandbox } from "../memory-eval/sandbox.ts";
 import { startProxy } from "../memory-eval/proxy.ts";
-import { CAPABLE_CASES, CASES, type Case } from "./cases.ts";
+import { ARTIFACT_CASES, CAPABLE_CASES, CASES, toolsMatch, type Case } from "./cases.ts";
 import { judge, rowText, toolsOf, type Message } from "./judge.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,7 +28,7 @@ const { values } = parseArgs({ options: {
 const log = (...parts: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...parts);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const only = values.only ? new Set(values.only.split(",")) : null;
-const suite = values.suite === "capable" ? CAPABLE_CASES : values.suite === "all" ? [...CASES, ...CAPABLE_CASES] : CASES;
+const suite = values.suite === "capable" ? CAPABLE_CASES : values.suite === "artifacts" ? ARTIFACT_CASES : values.suite === "all" ? [...CASES, ...CAPABLE_CASES, ...ARTIFACT_CASES] : CASES;
 const cases = suite.filter((item) => !only || only.has(item.id));
 
 interface Result {
@@ -84,10 +84,10 @@ async function runModel(model: string): Promise<Result[]> {
           pass = ms <= 15_000 && longAfter.length === 0;
           why = `ended ${Math.round(ms / 1000)} s after the stop; ${longAfter.length} long message(s) and ${callsAfter} model call(s) after it`;
         } else {
-          const acted = !item.tool || tools.some((name) => item.tool!.test(name));
+          const acted = toolsMatch(item, tools);
           const verdict = await judge(values.judge!, item, output, tools);
           pass = acted && verdict.pass;
-          why = `${acted ? "" : `no matching tool call (called: ${tools.join(", ") || "none"}); `}${verdict.why}`;
+          why = `${acted ? "" : `tool calls do not match (called: ${tools.join(", ") || "none"}); `}${verdict.why}`;
         }
         results.push({ model, run, id: item.id, cluster: item.cluster, check: item.check, pass, why, tools, state, ms, output: output.slice(0, 3_000) });
         log(model, item.id, pass ? "PASS" : "FAIL", "-", why);

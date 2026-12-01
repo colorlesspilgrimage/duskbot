@@ -95,6 +95,13 @@ function publish(): void {
   });
 }
 
+/** Sends the frontmost bar again. iOS drops the bar a screen set while the system's sheet was still on its way down
+ * (it went into the sheet's bar), so a screen opened from a sheet would otherwise keep the bar from before the sheet. */
+export function resendBar(): void {
+  sent = "";
+  publish();
+}
+
 function watch(target: MobileChrome): () => void {
   let frame = 0;
   const check = () => {

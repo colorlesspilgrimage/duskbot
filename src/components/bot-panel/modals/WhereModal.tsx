@@ -6,6 +6,7 @@ import type { useBotSettingsDerived } from "../../bot-settings/useBotSettingsDer
 import { Card, CheckRow, NavRow, SheetPane } from "../../ListRows";
 import type { PlaceActionId } from "../../../../shared/place-view";
 import { CloudDesktopListRow } from "../CloudDesktop";
+import { BotServerField } from "../../bot-settings/AccessSection";
 import { usePlacePicker, type PlaceChoice } from "../ComputerTab";
 
 const PLACE_LINE: Partial<Record<PlaceChoice, (name: string) => string>> = {
@@ -64,6 +65,7 @@ export function WhereModal({ bot, derived, onClose }: {
         )}
       </Card>
       {cloudDesktop && <Card data-sheet-group="cloud-desktop"><CloudDesktopListRow cloudDesktop={cloudDesktop} /></Card>}
+      <BotServerField bot={bot} />
       {warning}
     </SheetPane>
   );

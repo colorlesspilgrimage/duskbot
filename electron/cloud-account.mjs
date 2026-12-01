@@ -40,7 +40,7 @@ const MAX_ENROLL_SECONDS = 1800;
 const OFFER_MS = 10 * 60_000, OFFER_RETRY_MS = 30_000;
 const CHECKOUT_WATCH_MS = 30 * 60_000, CHECKOUT_KEPT_MS = 24 * 3600_000;
 const WEBSITE_SETUPS = Object.freeze(["open", "free", "cloud"]);
-export const CHECKOUT_SOURCES = Object.freeze(["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding", "app_computer_move", "app_sidebar", "app_invested", "app_always_on", "app_bot_panel", "app_late_routine", "app_asleep"]);
+export const CHECKOUT_SOURCES = Object.freeze(["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding", "app_computer_move", "app_sidebar", "app_invested", "app_always_on", "app_bot_panel", "app_late_routine", "app_asleep", "app_lapsed"]);
 export const UPGRADE_SOURCES = Object.freeze(["app_usage", "app_settings", "app_room"]);
 const UPGRADE_TIERS = Object.freeze(["starter", "personal", "pro", "max"]);
 const UPGRADE_REFUSALS = Object.freeze(["payment_failed", "not_subscribed", "already_on_plan", "plan_change_unavailable", "confirmation_required", "price_changed", "rate_limited"]);
@@ -61,7 +61,7 @@ export function checkoutDestination(value, { fixture = false, staging = false, c
 }
 const HANDOFF_PLANS = Object.freeze(["plus", "pro"]);
 /** The website pages a handoff opens (shared/account-api.ts HANDOFF_PAGES), and where each is when the browser signs in itself. */
-export const HANDOFF_PAGES = Object.freeze({ plans: "/billing", home: "/", workspace: "/", cloud: "/cloud", billing: "/account#billing", account: "/account", usage: "/usage" });
+export const HANDOFF_PAGES = Object.freeze({ plans: "/billing", home: "/", workspace: "/", cloud: "/cloud", billing: "/account#billing", account: "/account", usage: "/usage", artifacts: "/artifacts" });
 /** The service's page for approving this app's sign-in: on its own origin, at /cloud/desktop under the page's base (a
  *  service that shares its origin with the site serves the page at /dashboard), for exactly this code. */
 export function desktopApprovalLink(value, origin, userCode) {
@@ -84,6 +84,7 @@ export function cleanAccountIntent(value) {
   return { kind, ...(plan ? { plan } : {}), ...(source ? { source } : {}), ...(move ? { move } : {}) };
 }
 const WORKSPACE_ID = /^ws_[A-Za-z0-9_-]{1,64}$/;
+const ARTIFACT_ID = /^a[a-z0-9]{21}$/;
 const HANDOFF_PATHS = Object.freeze(["/handoff", "/dashboard/handoff"]);
 /** Only this Admin's own handoff page with a one-time token in the fragment: no query, no credentials, nothing else. */
 export function handoffDestination(value, origin) {
@@ -510,20 +511,21 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
   /** A website page in the browser, already signed in as this app's account through a one-time link: "plans" with an optional
    * plan and source, "workspace" with one of the account's workspaces, or another page of HANDOFF_PAGES. An Admin without the
    * link (or one that fails) gets the plain page, where the browser may ask to sign in. */
-  async function webHandoff({ page = "plans", plan, source, workspaceId } = {}) {
+  async function webHandoff({ page = "plans", plan, source, workspaceId, artifactId, open = openBrowser } = {}) {
     if (!Object.hasOwn(HANDOFF_PAGES, page) || (plan !== undefined && !HANDOFF_PLANS.includes(plan)) || (source !== undefined && !CHECKOUT_SOURCES.includes(source))
-      || (page !== "plans" && (plan !== undefined || source !== undefined)) || (page === "workspace") !== WORKSPACE_ID.test(workspaceId ?? "")) throw new Error("Invalid web handoff.");
+      || (page !== "plans" && (plan !== undefined || source !== undefined)) || (page === "workspace") !== WORKSPACE_ID.test(workspaceId ?? "")
+      || (artifactId !== undefined && (page !== "artifacts" || !ARTIFACT_ID.test(artifactId)))) throw new Error("Invalid web handoff.");
     const signedIn = grant;
     if (!signedIn || state().status === "reauth-required") return { signedOut: true };
-    const query = new URLSearchParams({ ...(plan ? { plan } : {}), ...(source ? { src: source } : {}), ...(page === "workspace" ? { workspace: workspaceId } : {}) }).toString();
-    const asked = { next: page, ...(plan ? { plan } : {}), ...(source ? { source } : {}), ...(page === "workspace" ? { workspaceId } : {}) };
+    const query = new URLSearchParams({ ...(plan ? { plan } : {}), ...(source ? { src: source } : {}), ...(page === "workspace" ? { workspace: workspaceId } : {}), ...(artifactId ? { artifact: artifactId } : {}) }).toString();
+    const asked = { next: page, ...(plan ? { plan } : {}), ...(source ? { source } : {}), ...(page === "workspace" ? { workspaceId } : {}), ...(artifactId ? { artifactId } : {}) };
     // the handoff page is known from the session: the browser opens at once on a token made here, and the Admin learns
     // it alongside (the page waits a few seconds for it), so the click never waits on a round trip
     if (handoffAt) {
       const token = randomBytes(32).toString("base64url");
       void request("", { path: "/v1/app/web-handoff", method: "POST", token: signedIn.token, body: { ...asked, token } })
         .catch(error => { if (signInEnded(error)) refresh().catch(() => {}); });
-      await openBrowser(`${handoffAt}#t=${token}`);
+      await open(`${handoffAt}#t=${token}`);
       return { opened: true };
     }
     let destination = null;
@@ -534,8 +536,8 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       if (signInEnded(error)) { await refresh().catch(() => {}); return { signedOut: true }; }
     }
     if (grant !== signedIn) return { opened: false };
-    if (destination) { await openBrowser(destination); return { opened: true }; }
-    await openBrowser(`${origin}${HANDOFF_PAGES[page]}${query ? `?${query}` : ""}`);
+    if (destination) { await open(destination); return { opened: true }; }
+    await open(`${origin}${HANDOFF_PAGES[page]}${query ? `?${query}` : ""}`);
     return { opened: true, fallback: true };
   }
   const signInBlocked = () => closed || restoring || clearing || grant || issued || cleanupNeeded;
@@ -806,6 +808,8 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       return { outcome: value.status === "connecting" ? "browser" : "failed", state: state() };
     },
     webHandoff,
+    /** The account service this client signs in to: the origin its sign-in and handoff pages are on. */
+    accountOrigin: () => origin,
     async upgradePreview(plan, source) {
       if (!UPGRADE_TIERS.includes(plan) || !UPGRADE_SOURCES.includes(source)) throw new Error("Invalid Cloud upgrade.");
       const signedIn = grant;
@@ -1218,6 +1222,24 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
         throw new Error("Invalid Cloud pages response.");
       }
       return { url: result.url, token: result.token };
+    },
+    /** This sign-in's own short-lived artifacts token (`dusk_ar_`, about an hour) for the local server
+     * (electron/included-artifacts.mjs), or null when there is no sign-in or the account service has artifacts off (404).
+     * Never kept on disk. The service must be https, or loopback while the account service itself is. */
+    async artifactsAccess() {
+      const current = grant;
+      if (!current) return null;
+      let result;
+      try { result = await request("services/artifacts", { method: "POST", body: {}, token: current.token }); }
+      catch (error) { if (error?.status === 404) return null; throw error; }
+      let target = null;
+      try { target = typeof result?.url === "string" ? new URL(result.url) : null; } catch { target = null; }
+      const loopback = (url) => url.protocol === "http:" && (["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.hostname.endsWith(".localhost"));
+      const safe = target && (target.protocol === "https:" || (loopback(target) && loopback(new URL(origin))));
+      if (result?.cloudContractVersion !== 1 || !safe || typeof result.token !== "string" || !/^dusk_ar_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/.test(result.token) || !Number.isSafeInteger(result.expiresAt)) {
+        throw new Error("Invalid Cloud artifacts response.");
+      }
+      return { url: target.origin, token: result.token, expiresAt: result.expiresAt };
     },
     /** another account takes over: nothing more is asked or written for this sign-in. */
     quiesce() { quiet = true; reset(); },

@@ -12,6 +12,7 @@ import { buildSeo, seoFooter } from './seo/build-seo.mjs';
 import { writeSitemaps, robotsTxt, llmsTxt } from './seo/sitemaps.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const SEO_CHECK = process.env.SEO_CHECK === '1';
 const site = path.join(here, 'public', 'landing');
 const repo = process.argv[2] || path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 // every link to the account web app goes through APP_URL, and every absolute address of this site through SITE_URL.
@@ -141,8 +142,10 @@ const has = (file) => fs.existsSync(path.join(site, file));
 // DUSK_TRACK_API (default /v1/t, the account service on this origin). Visits of signed-in admins are never counted.
 export const TRACK_API = process.env.DUSK_TRACK_API || '/v1/t';
 const tracker = path.join(repo, 'apps', 'dashboard', 'tracker', 'dusk.js');
-if (fs.existsSync(tracker)) fs.copyFileSync(tracker, path.join(site, 'a.js'));
-else console.warn('no tracker in the Dusk Bot checkout; pages are built without analytics');
+if (!SEO_CHECK) {
+  if (fs.existsSync(tracker)) fs.copyFileSync(tracker, path.join(site, 'a.js'));
+  else console.warn('no tracker in the Dusk Bot checkout; pages are built without analytics');
+}
 const trackerTag = () => has('a.js') ? `<script src="${stamped('a.js')}" data-api="${TRACK_API}" defer></script>\n` : '';
 // {{i name}} is a Gravity UI icon (MIT, icons/gravity, LICENSE beside them) or one of ours drawn in its style
 // (icons/drawn); {{i name cls}} adds a class. Site names stay as they were, each pointing at its drawing.
@@ -198,6 +201,7 @@ const withBots = (html) => (withOs(withChips(withParts(html))).replace(/\{\{bot 
 // stamps a file's content hash on its url, so an edit is seen at once despite the cache header
 // a file that is not there yet is left unstamped (and named in the log) rather than failing the whole build
 const stamped = (file) => {
+  if (SEO_CHECK && file.startsWith('art/seo/')) return `/${file}`;
   const full = path.join(site, file);
   if (!fs.existsSync(full)) { console.warn(`missing ${file}`); return `/${file}`; }
   return `/${file}?v=${createHash('sha256').update(fs.readFileSync(full)).digest('hex').slice(0, 8)}`;
@@ -251,9 +255,10 @@ const FOOT = [
 { const hubs = seoFooter(); if (hubs.length) FOOT.splice(2, 0, ['guides', hubs]); }
 // the share cards (art-src/og6 draws them, seo/art/og6.json names each one's pages and alt text): every page names its card
 // with og. og.jpg, a copy of the home card, is the picture for anything that names none
-const OG6 = JSON.parse(fs.readFileSync(path.join(here, 'seo', 'art', 'og6.json'), 'utf8'));
+let shareCards;
 const ogCard = (name) => {
-  const c = OG6.find((x) => x.core?.includes(name));
+  shareCards ??= JSON.parse(fs.readFileSync(path.join(here, 'seo', 'art', 'og6.json'), 'utf8'));
+  const c = shareCards.find((x) => x.core?.includes(name));
   if (!c) throw new Error(`no share card for ${name}: add one in art-src/og6/cards.mjs`);
   if (!has(`art/og6/${c.id}.jpg`)) throw new Error(`the share card art/og6/${c.id}.jpg is not drawn: python3 art-src/og6/render.py`);
   return { wide: `/art/og6/${c.id}.jpg`, alt: c.alt };
@@ -327,8 +332,11 @@ ${trackerTag()}${tail}
 
 // every page that is written, for the sitemap and the log
 const built = [];
+function pageFile(address) {
+  return address.endsWith('.html') ? path.join(site, address) : path.join(site, address, 'index.html');
+}
 function write(address, html, { index = true, group = 'core', lastmodKey } = {}) {
-  const file = address === '/' ? path.join(site, 'index.html') : address.endsWith('.html') ? path.join(site, address) : path.join(site, address, 'index.html');
+  const file = pageFile(address);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // an unchanged page is left alone, so a build of thousands of pages only touches what changed
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== html) fs.writeFileSync(file, html);
@@ -358,6 +366,12 @@ const appLd = {
 // edges, with a few bots standing in it. where each stands is in pages.css (.ph-name .b1 ...), in the picture's own space
 export const strip = (name, crew = '', more = '') => `<div class="strip ph-${name}${more ? ' ' + more : ''}"><div class="ph-art"><img src="/art/strip-${name}.webp" alt="" width="1536" height="640" fetchpriority="high">${crew.split(',').map((b) => b.trim()).filter(Boolean).map((b, i) => `<span class="pb b${i + 1}">{{bot ${b}}}</span>`).join('')}</div><i class="cl c1"></i><i class="cl c2"></i></div>`;
 const withStrips = (html) => html.replace(/\{\{strip ([\w-]+)(?: \| ([^}]+))?\}\}/g, (_, name, crew) => strip(name, crew));
+
+function buildSiteSeo() {
+  return buildSeo({ site, markdown, layout, macros, text, write, esc, icon, bot, SITE_URL, release, waitlistHome: WAITLIST_HOME, sameAs: SAME_AS });
+}
+
+if (SEO_CHECK) buildSiteSeo();
 
 const pages = JSON.parse(fs.readFileSync(path.join(here, 'pages.json'), 'utf8'));
 for (const page of pages) {
@@ -460,12 +474,19 @@ for (const [name, colour] of CREW) fs.writeFileSync(path.join(bots_, `${name}.sv
 fs.writeFileSync(path.join(bots_, 'kit-white.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="400" height="400" shape-rendering="crispEdges">${pixelBot('kit').replace('fill="#fff" d', 'fill="#212121" d').replace('currentColor', '#fff')}</svg>\n`);
 
 const docs = buildDocs({ here, site, markdown, layout, macros, strip, slug, text, write, esc, icon });
-const seo = buildSeo({ site, markdown, layout, macros, text, write, esc, icon, bot, SITE_URL, release, waitlistHome: WAITLIST_HOME, sameAs: SAME_AS });
+const seo = buildSiteSeo();
+const pageFiles = new Set(built.map(({ address }) => pageFile(address)));
+for (const entry of fs.readdirSync(site, { recursive: true, withFileTypes: true })) {
+  if (entry.isFile() && entry.name.endsWith('.html')) {
+    const file = path.join(entry.parentPath, entry.name);
+    if (!pageFiles.has(file)) fs.rmSync(file);
+  }
+}
 
 // the rest of what a site answers: where robots may go, every page, the installable-app manifest, and the short addresses
 fs.writeFileSync(path.join(site, 'robots.txt'), robotsTxt(SITE_URL));
 // the sitemap index, one sitemap for the core pages, one for the hubs and one per seo cohort, each with real lastmod dates
-writeSitemaps({ site, SITE_URL, built, cohorts: seo.cohorts, persist: !WAITLIST_HOME });
+writeSitemaps({ site, SITE_URL, built, cohorts: seo.cohorts, persist: !WAITLIST_HOME && process.env.DUSK_SITE_RECORD_LASTMOD !== '0' });
 // the main pages, docs and guides for ai assistants, with each page's own title and description
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 fs.writeFileSync(path.join(site, 'llms.txt'), llmsTxt(SITE_URL, built.filter((b) => b.index && (b.group === 'core' || b.group === 'hubs')).map((b) => {

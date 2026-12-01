@@ -387,6 +387,93 @@
       }
     },
     {
+      "name": "create_artifact",
+      "description": "Only for a big standalone piece: a doc to keep, share or co-edit, a long report, an app or site; never what fits in a reply. Only the person shares it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "doc",
+              "app"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "html",
+              "jsx"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "description": "Doc: Markdown. App: one HTML file or JSX (default export)."
+          }
+        },
+        "required": [
+          "title",
+          "kind",
+          "format",
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "update_artifact",
+      "description": "Change an artifact's content or title, never remaking it. On conflict: list_artifacts, merge, retry.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a[a-z0-9]{21}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_artifacts",
+      "description": "Read-only: your artifacts; id: its text; export_as: a file.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a[a-z0-9]{21}$"
+          },
+          "export_as": {
+            "type": "string",
+            "enum": [
+              "md",
+              "html",
+              "docx"
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "list_rooms",
       "description": "List the shared rooms (team channels) you belong to, with the other members of each. Call this before post_to_room. One-to-one bot channels are never listed; discover individual teammates with list_bots. A room you are in but cannot post into is named without an id, together with the reason, so you can tell the user why.",
       "inputSchema": {
@@ -520,7 +607,7 @@
     },
     {
       "name": "attach_file",
-      "description": "Attach a finished file to the chat so the user can preview and download it: an image, video, audio clip, PDF, spreadsheet, slide deck or other document you made. Pass its path: a path inside your computer's /home/cua/workspace (for example /home/cua/workspace/report.pdf), or a file in your working folder. Do this instead of pasting a VM path as a link; a path inside a VM cannot be opened from chat. Supported: images (png, jpg, gif, webp), video (mp4, webm, mov), audio (mp3, m4a, aac, wav, ogg, opus, flac), pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, and code files (py, sh, js, ts, sql and the like, as plain-text downloads up to 1 MB). Up to 25 MB (images 10 MB). Finish writing the file first, then call this directly: it reports an error if the file is missing, so you do not need to list or open the folder to check. Set screen true instead of a path to post a picture of your browser tab or computer screen as it is now.",
+      "description": "Attach a finished file to the chat so the user can preview and download it: an image, video, audio clip, PDF, spreadsheet, slide deck or other document you made. Pass its path: a path inside your computer's /home/cua/workspace (for example /home/cua/workspace/report.pdf), or a file in your working folder. Never paste a VM path as a link: chat cannot open it. Supported: images (png, jpg, gif, webp), video (mp4, webm, mov), audio (mp3, m4a, aac, wav, ogg, opus, flac), pdf, Word/Excel/PowerPoint and OpenDocument files, csv, tsv, txt, md, json, rtf, and code files (py, sh, js, ts, sql and the like, as plain-text downloads up to 1 MB). Up to 25 MB (images 10 MB). Call it once the file is written: it errors if the file is missing, so never list the folder to check. Set screen true instead of a path to post a picture of your browser tab or computer screen as it is now.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2524,7 +2611,7 @@
     },
     {
       "name": "skill_manage",
-      "description": "Submit a new or updated reusable SKILL.md for one kind of work. Update a learned skill when the person corrected how that work is done, asked you to revise it, or it misled you; never update one the person wrote or imported unless they asked for that named skill. Build a new skill on known good practice (the official docs or a well-regarded public skill, searched when you can); their preferences win. If the result is pending, a create stays inactive and an update leaves the current version unchanged. Read the result: it applies immediately at every access level, and the person sees it with an Undo where possible. If applied, continue the work without another confirmation. Only a pending result (a Cloud conversation its owner did not drive) means ending the turn to wait for the owner. Never claim success without an applied result; report failures honestly. This does not elevate another bot's execution permissions.",
+      "description": "Submit a new or updated SKILL.md for one kind of work. Update a learned skill when the person corrected how that work is done, asked you to revise it, or it misled you; never one the person wrote or imported unless they asked for that named skill. Create one only for recurring work with rules you'd get wrong without it, never for an automation, a one-off or a preference; omit what any model knows. If the result is pending, a create stays inactive and an update leaves the current version unchanged. Read the result: it applies immediately at every access level, and the person sees it with an Undo where possible. If applied, continue the work without another confirmation. Only a pending result (a Cloud conversation its owner did not drive) means ending the turn to wait for the owner. Never claim success without an applied result; report failures honestly. This does not elevate another bot's execution permissions.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

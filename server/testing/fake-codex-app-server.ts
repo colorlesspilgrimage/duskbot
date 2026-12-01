@@ -822,6 +822,14 @@ process.stdin.on("data", (chunk) => {
           notify("turn/completed", { turn: { status: "failed", error } });
           break;
         }
+        if (mode === "cyber-policy") {
+          out({ jsonrpc: "2.0", id: msg.id, result: { turn: { id: nativeTurnId } } });
+          // OpenAI's own words vary and may name authorized access; codex-cli 0.172 tags the refusal "cyberPolicy" either way
+          const error = { message: "This request has been flagged for possible cybersecurity risk. Unauthorized security testing is not allowed; for authorized work, apply for trusted access.", codexErrorInfo: "cyberPolicy", additionalDetails: null };
+          notify("error", { willRetry: false, error });
+          notify("turn/completed", { turn: { status: "failed", error } });
+          break;
+        }
         if (mode === "usage-limit") {
           out({ jsonrpc: "2.0", id: msg.id, result: { turn: { id: nativeTurnId } } });
           const error = { message: "You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 5:23 PM.", codexErrorInfo: "usageLimitExceeded", additionalDetails: null };

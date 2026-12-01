@@ -197,6 +197,46 @@ describe("installed adapters", () => {
     } finally { restore(); }
   });
 
+  it("fetches message files and spoken audio through the byte-exact native client, other POSTs through native http", async () => {
+    const { browser, fetcher } = transportFixture();
+    const mp4 = Uint8Array.of(0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0xff, 0x80, 0xc3, 0x28);
+    const byteFetch = vi.fn<typeof fetch>(async () => new Response(mp4, { headers: { "content-type": "video/mp4" } }));
+    Object.assign(browser, { CapacitorWebFetch: byteFetch });
+    const restore = installTransport({ kind: "bearer", origin: "https://workspace.test", token: "test-secret" });
+    try {
+      const response = await browser.fetch("/api/threads/t%201/messages/m1/file", { method: "POST", headers: { "content-type": "application/json" }, body: "{\"path\":\"clip.mp4\"}" });
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(mp4);
+      expect(fetcher).not.toHaveBeenCalled();
+      const [url, init] = byteFetch.mock.calls[0];
+      expect(url).toBe("https://workspace.test/api/threads/t%201/messages/m1/file");
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer test-secret");
+      expect(init?.method).toBe("POST");
+      expect(init?.body).toBe("{\"path\":\"clip.mp4\"}");
+      expect(init?.redirect).toBe("error");
+      expect(init?.credentials).toBe("omit");
+      await browser.fetch(new Request("https://localhost/api/tts/speak", { method: "POST", body: "{\"text\":\"hi\"}" }));
+      expect((byteFetch.mock.calls[1][0] as Request).url).toBe("https://workspace.test/api/tts/speak");
+      await browser.fetch("/api/chat", { method: "POST", body: "{\"text\":\"hi\"}" });
+      await browser.fetch("/api/threads/t1/messages/m1/file");
+      expect(byteFetch).toHaveBeenCalledTimes(2);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally { restore(); }
+  });
+
+  it("keeps message file requests on the relay tunnel", async () => {
+    const { browser, fetcher } = transportFixture();
+    const byteFetch = vi.fn<typeof fetch>();
+    Object.assign(browser, { CapacitorWebFetch: byteFetch });
+    const request = vi.fn(async () => new Response("ok"));
+    const restore = installTransport({ kind: "relay", channel: { request, close: vi.fn() } as never, token: "workspace-secret" });
+    try {
+      await browser.fetch("/api/threads/t1/messages/m1/file", { method: "POST", body: "{}" });
+      expect(request).toHaveBeenCalledOnce();
+      expect(byteFetch).not.toHaveBeenCalled();
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally { restore(); }
+  });
+
   it("keeps unrelated EventSource URLs native and only adds socket tokens over TLS", () => {
     const { browser, FakeSource } = transportFixture();
     let restore = installTransport({ kind: "bearer", origin: "https://workspace.test", token: "test-secret" });

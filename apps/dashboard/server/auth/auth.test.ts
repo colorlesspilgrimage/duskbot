@@ -807,7 +807,7 @@ describe("local account service", () => {
       time += 30_000;
       const browser = await login();
       expect((await call("/v1/app/web-handoff", plans, browserHeaders(browser))).status).toBe(401);
-      for (const bad of [{}, { next: "admin" }, { next: "account", plan: "pro" }, { next: "cloud", workspaceId: "ws_abc" }, { next: "workspace" }, { next: "workspace", workspaceId: "../x" },
+      for (const bad of [{}, { next: "admin" }, { next: "account", plan: "pro" }, { next: "cloud", workspaceId: "ws_abc" }, { next: "workspace" }, { next: "workspace", workspaceId: "../x" }, { next: "artifacts", artifactId: "../x" }, { next: "cloud", artifactId: `a${"b".repeat(21)}` },
         { ...plans, plan: "team" }, { ...plans, source: "other" }, { ...plans, source: "https://evil.test" }, { ...plans, next: "//evil.test" }, { next: "toString" }]) {
         expect((await issue(grant, bad)).status).toBe(400);
       }
@@ -834,7 +834,7 @@ describe("local account service", () => {
       expect((await redeem(token)).status).toBe(410);
       const plain = tokenOf(await body<WebHandoffAnswer>(issue(grant, { next: "plans" })));
       expect(await body(redeem(plain))).toMatchObject({ next: "/billing" });
-      for (const [input, next] of [[{ next: "cloud" }, "/cloud"], [{ next: "account" }, "/account"], [{ next: "billing" }, "/account#billing"], [{ next: "home" }, "/"], [{ next: "workspace", workspaceId: "ws_abc-1" }, "/?workspace=ws_abc-1"]] as const) {
+      for (const [input, next] of [[{ next: "cloud" }, "/cloud"], [{ next: "account" }, "/account"], [{ next: "billing" }, "/account#billing"], [{ next: "home" }, "/"], [{ next: "workspace", workspaceId: "ws_abc-1" }, "/?workspace=ws_abc-1"], [{ next: "artifacts" }, "/artifacts"], [{ next: "artifacts", artifactId: `a${"b".repeat(21)}` }, `/artifacts?artifact=a${"b".repeat(21)}`]] as const) {
         expect(await body(redeem(tokenOf(await body<WebHandoffAnswer>(issue(grant, input)))))).toMatchObject({ next });
       }
     });

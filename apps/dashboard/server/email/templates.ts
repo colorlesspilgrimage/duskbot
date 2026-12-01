@@ -410,6 +410,23 @@ export function teamInviteEmail(cfg: EmailConfig, { team, from, link, expiresAt 
   });
 }
 
+/** an artifact's owner invited an address with no dusk bot account; signing up with it opens the artifact. `from` and
+ *  `title` are the owner's own words, so they lose any markup */
+export function artifactInviteEmail(cfg: EmailConfig, { from, title, link }: { from: string; title: string; link: string }): Rendered {
+  const plain = (value: string) => value.replace(/[*_`[\]<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
+  const who = plain(from) || "someone", what = plain(title) || "an artifact";
+  return render(cfg, {
+    subject: `${who} shared "${what}" with you on dusk bot`, preheader: "make a free dusk bot account with this email address to open it.", tag: "artifacts", ...SAY.invite, transactional: true,
+    blocks: [
+      { t: "h1", text: "you're invited to dusk bot" },
+      { t: "p", text: `**${who}** shared "${what}" with you. it lives on dusk bot, so you need an account to open it.` },
+      { t: "button", label: "join dusk bot", href: link },
+      { t: "p", small: true, text: "sign up with this email address and it's waiting for you. weren't expecting this? ignore it and nothing happens." },
+    ],
+    reason: "you got this because a dusk bot user shared something with this address.",
+  });
+}
+
 /** someone opened their invite while every paid seat was taken: once per invite */
 export function teamSeatFullEmail(cfg: EmailConfig, { team, email, seats }: { team: string; email: string; seats: number }): Rendered {
   return render(cfg, {

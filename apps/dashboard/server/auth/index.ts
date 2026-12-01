@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { accountIntentPath, cleanAccountIntent, type AccountIntent } from "../../../../shared/account-api.ts";
+import { ARTIFACT_ID } from "../../../../shared/artifacts.ts";
 import { cleanEmail } from "../../../../shared/email-address.ts";
 import { ACCOUNT_ROUTES as R, cleanPhoneSignInCode, PHONE_SIGN_IN_CODE_LENGTH, PHONE_SIGN_IN_TTL_MS, APP_AUTH_REDIRECT, APP_LANDING_PATH, CSRF_COOKIE, WEBSITE_HOMES, CSRF_HEADER, EMAIL_CODE_DIGITS, EMAIL_CODE_TRIES, EMAIL_CODE_TTL_SECONDS, EMAIL_RESEND_SECONDS, HANDOFF_PAGES, HANDOFF_PLANS, NOTIFICATION_DEFAULTS, OAUTH_PROVIDERS, SESSION_COOKIE } from "../../../../shared/account-api.ts";
 import type { AccountAnswer, AccountErrorCode, AccountView, AppGrant, NotificationPrefs, AppSessionIdentity, HandoffAnswer, OAuthErrorCode, OAuthProvider, PhoneSignInGrant, WebHandoffAnswer, WebsiteHome, WebsiteSetup } from "../../../../shared/account-api.ts";
@@ -538,14 +539,15 @@ export function createAuth(options: AuthOptions) {
     state.sessions.find(item => item.id === grant.sessionId && item.accountId === grant.accountId && item.kind !== "web" && item.expiresAt > now()) ?? null;
   function issueHandoff(found: { account: Account; session: Session }, data: Record<string, unknown>): WebHandoffAnswer {
     const page = typeof data.next === "string" && Object.hasOwn(HANDOFF_PAGES, data.next) ? data.next as keyof typeof HANDOFF_PAGES : null;
-    const plans = page === "plans", workspace = page === "workspace";
+    const plans = page === "plans", workspace = page === "workspace", artifacts = page === "artifacts";
     if (!page || (!plans && (data.plan !== undefined || data.source !== undefined)) || (data.plan !== undefined && !(HANDOFF_PLANS as readonly unknown[]).includes(data.plan))
       || (data.source !== undefined && (data.source === "other" || !(CHECKOUT_SOURCES as readonly unknown[]).includes(data.source)))
       || (workspace ? typeof data.workspaceId !== "string" || !/^ws_[A-Za-z0-9_-]{1,64}$/.test(data.workspaceId) : data.workspaceId !== undefined)
+      || (data.artifactId !== undefined && (!artifacts || typeof data.artifactId !== "string" || !ARTIFACT_ID.test(data.artifactId)))
       || (data.token !== undefined && (!opaque(data.token) || handoffs.has(hash(data.token))))) return fail(400, "invalid_request");
     rate(`handoff:${found.session.id}`, AUTH_LIMITS.handoffsPerSession);
     const query = new URLSearchParams({ ...(typeof data.plan === "string" ? { plan: data.plan } : {}), ...(typeof data.source === "string" ? { src: data.source } : {}),
-      ...(workspace ? { workspace: data.workspaceId as string } : {}) }).toString();
+      ...(workspace ? { workspace: data.workspaceId as string } : {}), ...(artifacts && typeof data.artifactId === "string" ? { artifact: data.artifactId } : {}) }).toString();
     const mine = [...handoffs].filter(([, item]) => item.accountId === found.account.id);
     for (const [key] of mine.slice(0, Math.max(0, mine.length - HANDOFF_OUTSTANDING + 1))) handoffs.delete(key);
     // the app's own token (32 random bytes it made) lets it open the browser before this answer arrives

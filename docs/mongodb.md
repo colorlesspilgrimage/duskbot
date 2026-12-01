@@ -77,7 +77,32 @@ Import a data folder of JSON files once: `node apps/dashboard/scripts/import-jso
 | Data | Store | Status |
 | --- | --- | --- |
 | dusk.bot waitlist | `dusk.waitlist` + `dusk.counters` (`apps/site`) | live |
+| dusk Artifacts | `dusk_artifacts` (artifacts.dusk.bot, user `dusk_artifacts`) and `dusk_artifacts_preview` (user `dusk_artifacts_preview`), `apps/artifacts`, tables below | phase 1 |
 | composio broker installs, triggers, events | Cloudflare D1 `duskbot-composio` | stays (runs on Workers, cannot reach a loopback DB) |
 | link-service sessions and tunnels | `link-service/src/store.mjs` JSON | stays for now (ephemeral) |
 | companion, self-hosted bot | local files on the user's machine | stays (user-side data) |
 | sealed cloud backups, secrets files, error spool | files under `DUSK_DASHBOARD_DATA` | blobs and keys stay on disk |
+
+## dusk Artifacts
+
+The artifacts service (`apps/artifacts`, [`docs/artifacts.md`](artifacts.md)) keeps its own databases on `mongod-dusk`,
+never the account ones: production `dusk_artifacts` as the user `dusk_artifacts`, preview `dusk_artifacts_preview` as
+the user `dusk_artifacts_preview`, each `readWrite` on its own database only, `authSource=admin&replicaSet=rs-dusk`.
+It holds no writer lease, so an artifacts deploy never waits on or blocks the account service. Blobs (app sources,
+doc snapshots, exports) live in the R2 bucket `dusk-artifacts` (preview: files under `DUSK_ARTIFACTS_DATA/objects`).
+The `dusk` backup set dumps both databases; `DUSK_BACKUP_MONGO_DBS` fails a run whose dump misses one.
+
+| Collection | What | Key | Indexes |
+| --- | --- | --- | --- |
+| `artifacts` | one row per artifact: owner, kind, format, state, share, head version, bytes, who made it | `a` + 21 base36 | `(ownerId, updatedAt -1)`, `(state, share.level, updatedAt -1)`, `trashedAt` partial |
+| `artifact_members` | invited people and their role, matched by email at sign-in | `artifactId:email` | `(accountId, invitedAt -1)`, `email`, `artifactId` |
+| `artifact_versions` | every version's metadata; the content is an object key | `id:vN` | `(artifactId, n -1)` unique |
+| `artifact_docs` | live documents and rooms, the compacted Yjs state | `doc:<id>` / `room:<id>` | |
+| `artifact_reports` | reports from viewers (ids, reason, an IP hash) | `id` | `(status, createdAt)`, `(artifactId, createdAt)` |
+| `artifact_sessions` | artifacts web sessions (token hashes only) | `id` | `tokenHash` unique, `accountId`, `expiresAt` TTL |
+| `artifact_usage` | per-account daily counters | `accountId\|day` | |
+| `artifact_audit` | append-only actions, ids and codes only, kept | | `(artifactId, at)`, `at` |
+| `artifact_views` | once-per-visitor-per-day view marks | `id\|day\|visitorHash` | `expiresAt` TTL (2 days) |
+
+Phase 2 adds `artifact_db` (per-artifact app data) and `artifact_comments`. Deleting an account removes its artifacts,
+sessions and memberships through the account service's `onAccountDeleted` hook.

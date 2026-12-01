@@ -81,4 +81,30 @@ describe("a system sheet that goes wrong", () => {
     await settle(SHEET_STEP_LIMIT_MS);
     expect(chrome.thaws).toBe(1);
   });
+
+  it("a screen opened as the sheet closes still gets its back button in the bar once the sheet is down", async () => {
+    // add another account: Settings closes and the sign-in screen opens over the app in the same moment
+    const log: string[] = [];
+    const chrome = chromeWith({
+      setBar: (config) => { log.push(`bar ${JSON.stringify(config?.leading?.map((item) => item.id) ?? null)}`); },
+      // the system's sheet takes its time to go down; a bar sent meanwhile lands in the sheet and goes with it
+      dismissSheet: () => new Promise<void>((resolve) => setTimeout(() => { log.push("down"); resolve(); }, 300)),
+    });
+    const { PlatformContext, webPlatform } = await import("./platform");
+    const { Sheet } = await import("./Sheet");
+    const { BackButton } = await import("./onboarding/parts");
+    const platform: MobilePlatform = { ...webPlatform(), chrome };
+    const render = (settings: boolean) => act(async () => {
+      root.render(createElement(PlatformContext, { value: platform },
+        createElement(Sheet, { open: settings, onClose: () => {}, title: "Settings", children: createElement("p", null, "rows") }),
+        settings ? null : createElement(BackButton, { onClick: () => {} })));
+    });
+    await render(true);
+    await settle(50);
+    await render(false);
+    await settle(400);
+    const down = log.indexOf("down");
+    expect(down).toBeGreaterThan(-1);
+    expect(log.slice(down + 1), "the screen's bar is sent again after the sheet went down").toContain(`bar ${JSON.stringify(["leave"])}`);
+  });
 });

@@ -311,6 +311,14 @@ describe("finish guard: claims with nothing behind them", () => {
     expect(checked.carried.length).toBe(sent);
   });
 
+  it("leaves an answer that explains what an earlier turn scheduled, so the reply is not written a second time", () => {
+    const h = harness();
+    h.turn("Correct. From an automatic wake-up, I couldn't schedule another one. That's why I scheduled both checks while responding directly to you.\n\n"
+      + "If they were still unfinished at 9:30, I could check their progress and address blockers, but another scheduled wake-up would require a message from you. I should have explained that limit upfront.");
+    expect(h.carried).toEqual([]);
+    expect(h.lines).toEqual([]);
+  });
+
   it("lets a sent claim end when a send succeeded", () => {
     const h = harness();
     const send = (body: Body) => h.guard.onEvent({ eventId: "e", provider: "fake", threadId: "t1", createdAt: "", ...body } as RuntimeEvent);

@@ -10,7 +10,7 @@ export type FailureKind = FailedReplyReason | "claude_update" | "place" | "resta
 /** The named kinds a person tells failures apart by. Every FailureKind is one of these, and each has one plain
  * sentence and one button; a usage limit is a notice, never an error. */
 export type ErrorKind = "signed_out" | "key_rejected" | "out_of_credit" | "usage_limit" | "plan" | "busy" | "no_reply" | "model" | "chat_full"
-  | "ai_setup" | "folder" | "no_ai" | "computer" | "repeating" | "interrupted" | "other";
+  | "ai_setup" | "folder" | "no_ai" | "computer" | "repeating" | "interrupted" | "refused" | "other";
 
 export const ERROR_KIND_OF: Readonly<Record<FailureKind, ErrorKind>> = {
   signed_out: "signed_out",
@@ -35,6 +35,7 @@ export const ERROR_KIND_OF: Readonly<Record<FailureKind, ErrorKind>> = {
   place: "computer",
   blocker: "repeating",
   restart_interrupted: "interrupted",
+  refused: "refused",
   other: "other",
 };
 
@@ -90,6 +91,7 @@ export const FAILURE_PLANS: Readonly<Record<ErrorKind, FailurePlan>> = {
   computer: { heal: [], action: "place", instead: "retry", line: "Your bot couldn't use its computer. Try again in a minute." },
   repeating: { heal: [], action: "take_over", line: "Your bot stopped so it doesn't keep repeating the same step." },
   interrupted: { heal: [], action: "retry", line: "dusk bot restarted while this was running. Some steps may already be done." },
+  refused: { heal: [], action: "switch_ai", line: "Your AI's provider refused this request under its usage policies. Ask in another way, or switch this bot to another AI." },
   other: { heal: [], action: "retry", instead: "switch_ai", line: "Your bot couldn't finish this reply. Try again." },
 };
 

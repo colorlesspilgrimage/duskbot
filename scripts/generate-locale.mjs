@@ -150,23 +150,72 @@ function readCatalog(file, directory = LOCALES_DIR) {
   return readJson(join(directory, file), file);
 }
 
-function emptySourceHashes() {
-  return { version: 1, locales: {} };
-}
-
-function readSourceHashes(directory = LOCALES_DIR) {
-  const path = join(directory, SOURCE_HASH_FILE);
-  if (!existsSync(path)) return emptySourceHashes();
-  const value = readJson(path, SOURCE_HASH_FILE);
-  if (value?.version !== 1 || !isRecord(value.locales)) {
-    throw new Error(`${SOURCE_HASH_FILE}: expected { "version": 1, "locales": { ... } }`);
-  }
-  for (const [code, hashes] of Object.entries(value.locales)) {
-    if (normalizeLocaleCode(code) !== code || code === "en" || !isRecord(hashes)) {
+function sourceHashLocales(codes) {
+  const locales = Object.fromEntries(codes.map((code) => [code, Object.create(null)]));
+  for (const code of codes) {
+    if (normalizeLocaleCode(code) !== code || code === "en") {
       throw new Error(`${SOURCE_HASH_FILE}: invalid locale entry ${code}`);
     }
   }
-  return value;
+  if (Object.keys(locales).length !== codes.length) {
+    throw new Error(`${SOURCE_HASH_FILE}: duplicate locale`);
+  }
+  return locales;
+}
+
+export function readSourceHashes(directory = LOCALES_DIR) {
+  const path = join(directory, SOURCE_HASH_FILE);
+  if (!existsSync(path)) return { locales: {} };
+  const value = readJson(path, SOURCE_HASH_FILE);
+  if (value?.version === 1 && isRecord(value.locales)) {
+    const locales = sourceHashLocales(Object.keys(value.locales));
+    for (const [code, hashes] of Object.entries(value.locales)) {
+      if (!isRecord(hashes)) throw new Error(`${SOURCE_HASH_FILE}: invalid locale entry ${code}`);
+      Object.assign(locales[code], hashes);
+    }
+    return { locales };
+  }
+  if (value?.version !== 2 || !Array.isArray(value.locales) || !isRecord(value.keys)) {
+    throw new Error(`${SOURCE_HASH_FILE}: invalid hash ledger`);
+  }
+
+  const locales = sourceHashLocales(value.locales);
+  for (const [key, groups] of Object.entries(value.keys)) {
+    if (!Array.isArray(groups) || groups.length === 0) {
+      throw new Error(`${SOURCE_HASH_FILE}: invalid hash groups for ${key}`);
+    }
+    for (const group of groups) {
+      if (!Array.isArray(group) || group.length < 2 || typeof group[0] !== "string" || !/^[a-f0-9]{64}$/.test(group[0])) {
+        throw new Error(`${SOURCE_HASH_FILE}: invalid hash group for ${key}`);
+      }
+      const [hash, ...codes] = group;
+      for (const code of codes) {
+        if (typeof code !== "string" || !Object.hasOwn(locales, code) || Object.hasOwn(locales[code], key)) {
+          throw new Error(`${SOURCE_HASH_FILE}: invalid locale ${code} for ${key}`);
+        }
+        locales[code][key] = hash;
+      }
+    }
+  }
+  return { locales };
+}
+
+function writeSourceHashes(directory, locales) {
+  const byKey = new Map();
+  for (const [code, hashes] of Object.entries(locales)) {
+    for (const [key, hash] of Object.entries(hashes)) {
+      if (!byKey.has(key)) byKey.set(key, new Map());
+      const groups = byKey.get(key);
+      if (!groups.has(hash)) groups.set(hash, [hash]);
+      groups.get(hash).push(code);
+    }
+  }
+  const rows = Array.from(byKey, ([key, groups]) =>
+    `    ${JSON.stringify(key)}: ${JSON.stringify([...groups.values()])}`,
+  );
+  const keys = rows.length ? `{\n${rows.join(",\n")}\n  }` : "{}";
+  writeTextAtomically(join(directory, SOURCE_HASH_FILE),
+    `{\n  "version": 2,\n  "locales": ${JSON.stringify(Object.keys(locales))},\n  "keys": ${keys}\n}\n`);
 }
 
 function tryRemove(path) {
@@ -387,7 +436,7 @@ export function recordSourceHashes(directory = LOCALES_DIR) {
     dropped += Object.keys(before).filter((key) => !Object.hasOwn(after, key)).length;
     return [code, after];
   }));
-  writeJsonAtomically(join(directory, SOURCE_HASH_FILE), { ...state, locales });
+  writeSourceHashes(directory, locales);
   console.error(`${SOURCE_HASH_FILE}: recorded ${recorded} missing hashes (${stale} already stale), dropped ${dropped} for removed keys`);
 }
 
@@ -503,7 +552,7 @@ function acceptCatalog(code, source) {
   state.locales[code] = Object.fromEntries(
     Object.keys(catalog).map((key) => [key, sourceHash(source[key])]),
   );
-  writeJsonAtomically(join(LOCALES_DIR, SOURCE_HASH_FILE), state);
+  writeSourceHashes(LOCALES_DIR, state.locales);
   console.error(`accepted ${file} against the current English source; commit and review ${SOURCE_HASH_FILE}`);
 }
 
@@ -573,7 +622,7 @@ function installDraft(code, outFile, source, existing, state, hashes, draft) {
   // Install the catalog first. If the second write fails, deterministic
   // --check reports the stale state rather than blessing an old translation.
   writeJsonAtomically(outFile, merged);
-  writeJsonAtomically(join(LOCALES_DIR, SOURCE_HASH_FILE), state);
+  writeSourceHashes(LOCALES_DIR, state.locales);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === SCRIPT_PATH) {

@@ -24,7 +24,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import { redactSecretsInText } from "./redact.ts";
-import { skillCurator } from "./skill-curator.ts"; import { skillReadingHow, type SkillReading } from "../shared/skill-command.ts";
+import { skillCurator, withUsage, type ListedUsage } from "./skill-curator.ts"; import { skillReadingHow, type SkillReading } from "../shared/skill-command.ts";
 import { LEARN_SOURCE_PREFIX } from "./skill-learn.ts";
 import { libraryDescriptionsAt, librarySkillFilePath, listLibrarySkills, type LibrarySkillListing } from "./skill-library.ts";
 import { readManagedLinks, writeManagedLinks } from "./skill-link-registry.ts";
@@ -440,7 +440,7 @@ export function syncSkillLinks(
   }
 }
 
-export interface SkillListing {
+export interface SkillListing extends ListedUsage {
   name: string;
   description: string;
   enabled: boolean;
@@ -485,8 +485,9 @@ function skillListing(botId: string, name: string, entry: SkillManifestEntry): S
 
 export function listSkills(botId: string): SkillListing[] {
   const manifest = readManifest(botId);
+  const usage = skillCurator.usage(botId);
   return Object.entries(manifest)
-    .map(([name, entry]) => skillListing(botId, name, entry))
+    .map(([name, entry]) => withUsage(skillListing(botId, name, entry), usage.get(name)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

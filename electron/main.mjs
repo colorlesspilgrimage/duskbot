@@ -112,7 +112,7 @@ import { chromiumFirstFetch } from "./account-fetch.mjs"; import { createAccount
 import { createTrialNotices } from "./cloud-trial-notice.mjs";
 import { createDesktopPrefs, DESKTOP_PORTS, jsonFile, registerDesktopPrefs } from "./desktop-prefs.mjs";
 import { installMacPermissions } from "./mac-permissions.mjs";
-import { createDesktopIncludedX } from "./included-x.mjs"; import { createDesktopIncludedPages } from "./included-pages.mjs"; import { createDesktopIncludedXIndex } from "./included-x-index.mjs";
+import { createDesktopIncludedX } from "./included-x.mjs"; import { createDesktopIncludedPages } from "./included-pages.mjs"; import { createDesktopIncludedXIndex } from "./included-x-index.mjs"; import { createDesktopIncludedArtifacts } from "./included-artifacts.mjs"; import { createArtifactsOpener } from "./artifacts-open.mjs";
 import { createLastSeenStore } from "./cloud-last-seen.mjs";
 import { createCloudFocus } from "./cloud-focus.mjs";
 import { cloudPageSenderAllowed, cloudPlanDisk, createCloudPowerGate, isCloudHomeEntry, myCloudOrigin, rememberedCloudHome, signInCloudSession, withCloudHome } from "./cloud-home.mjs"; import { installCloudMac } from "./cloud-mac-main.mjs"; import { servesMacJobs } from "./mac-control-tools.mjs";
@@ -422,7 +422,7 @@ let companyBackupClientStateRequest = null;
 let companyRestoreCommitting = false;
 let companyBackupConfigurationRevision = 0;
 const managedDesktopRelay = createManagedDesktopRelay();
-const includedX = createDesktopIncludedX({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedPages = createDesktopIncludedPages({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedXIndex = createDesktopIncludedXIndex({ account: () => cloudAccount, server: () => serverProc, log: slog });
+const includedX = createDesktopIncludedX({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedPages = createDesktopIncludedPages({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedXIndex = createDesktopIncludedXIndex({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedArtifacts = createDesktopIncludedArtifacts({ account: () => cloudAccount, server: () => serverProc, log: slog }), openArtifact = createArtifactsOpener({ electron: { BrowserWindow, session, shell }, account: () => ensureCloudAccount(), artifactsUrl: () => includedArtifacts.url(), log: slog });
 const cloudPower = createCloudPowerGate({ power: () => cloudAccount?.power() ?? null, wanted: () => Boolean(cloudSync?.running()) });
 const utilityServerExits = new WeakMap();
 const UTILITY_SERVER_STOP_TIMEOUT_MS = 6_500;
@@ -441,7 +441,7 @@ const serverSupervisor = createServerSupervisor({
     ownOriginSettled();
     slog(`server ready pid=${proc.pid} port=${SERVER_PORT}`);
     syncUsageSignals(); syncHookOrigin({ status: managedCompanionConnector?.getStatus(), wanted: companionDesiredThisLaunch, request: localServerRequest });
-    syncManagedComposioCredentials(); includedX.serverStarted(); includedPages.serverStarted(); includedXIndex.serverStarted(); railChanged(); ambientSurfaces.refresh();
+    syncManagedComposioCredentials(); includedX.serverStarted(); includedPages.serverStarted(); includedXIndex.serverStarted(); includedArtifacts.serverStarted(); railChanged(); ambientSurfaces.refresh();
     reportOwnListeners(proc);
     orgLibrary?.runtimeReady();
     if (managedDesktop) void managedDesktop.refresh().catch(() => {});
@@ -960,7 +960,7 @@ function ensureCloudAccount() {
       cloudPower.changed(); try { void oneHome.kick(); void homeWindow.changed(); announceAddedCloud(state); railChanged(); accountEnroll.onState(state); accountGate.changed(state); void botsElsewhere.remember(); void vpsCloudMove?.kick(); void vpsCloudMove?.signedInNow?.(); serverEnroll?.onState(state); } catch {}
       // a server's install line that waited on the account: made at once now (vpsLink may not exist yet at launch)
       try { if (state?.account && state.status === "connected") void vpsLink?.accountReady?.(); } catch {}
-      void includedX.onState(state); void includedPages.onState(state); void includedXIndex.onState(state); accounts.tell();
+      void includedX.onState(state); void includedPages.onState(state); void includedXIndex.onState(state); void includedArtifacts.onState(state); accounts.tell();
       refreshCloudMenus();
       announceCloudReady(state);
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.mainFrame.url.startsWith(`${rendererOrigin()}/`) &&
@@ -1741,6 +1741,8 @@ function servePlaceFrom(url) {
 }
 
 const mainWindowAlive = () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
+/** Once the main window is on screen; at once when there is none, and after `ms` when it does not show. */
+const mainWindowShown = ms => new Promise((resolve) => { const win = mainWindowAlive(); if (!win || win.isVisible()) return resolve(); const timer = setTimeout(resolve, ms); for (const event of ["show", "closed"]) win.once(event, () => { clearTimeout(timer); resolve(); }); });
 const workspaceSwitch = createWorkspaceSwitch({ window: mainWindowAlive, log: slog });
 installWorkspaceSwitchIpc({ ipcMain, workspaceSwitch, window: mainWindowAlive });
 
@@ -2278,16 +2280,17 @@ function showContextMenu(win, params) {
 }
 
 const windowsWithoutPage = new WeakSet();
-function createWindow({ deferNavigation = false } = {}) {
-  const waitsForSkinSync = process.platform === "win32";
-  const primary = screen.getPrimaryDisplay();
-  const displays = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)];
-  const restored = resolveWindowState(windowStateFile.read(), displays.map((display) => display.workArea));
-  const win = new BrowserWindow({
+/** The main window made hidden behind the splash while the server starts; the next createWindow() takes it. */
+let preparedMainWindow = null;
+function prepareMainWindow() { if (startupScreen && !mainWindow && !preparedMainWindow) { preparedMainWindow = newMainWindow(restoredWindowState()); startupTrace.mark("window-made"); } }
+function discardPreparedMainWindow() { if (preparedMainWindow?.isDestroyed() === false) preparedMainWindow.destroy(); preparedMainWindow = null; }
+const restoredWindowState = () => { const primary = screen.getPrimaryDisplay(); return resolveWindowState(windowStateFile.read(), [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)].map((display) => display.workArea)); };
+function newMainWindow(restored) {
+  return new BrowserWindow({
     ...restored.bounds,
     minWidth: MIN_BOUNDS.width,
     minHeight: MIN_BOUNDS.height,
-    show: !waitsForSkinSync && !startupScreen,
+    show: process.platform !== "win32" && !startupScreen,
     icon: APP_ICON,
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     autoHideMenuBar: process.platform !== "darwin",
@@ -2303,6 +2306,11 @@ function createWindow({ deferNavigation = false } = {}) {
         ...(accountApp() ? ["--dusk-company-desktop=1"] : []), ...(accountApp() || accountGateNeeded() ? ["--dusk-account-gate=1"] : []), `--dusk-app-version=${app.getVersion()}`],
     },
   });
+}
+function createWindow({ deferNavigation = false } = {}) {
+  const waitsForSkinSync = process.platform === "win32";
+  const restored = restoredWindowState(), prepared = preparedMainWindow?.isDestroyed() === false ? preparedMainWindow : null;
+  preparedMainWindow = null; const win = prepared ?? newMainWindow(restored);
   mainWindow = win; hiddenStart = false; chromeRail.attach(win);
   // a place's page never waits long on this: without it the server's own page shows, as before
   const localUiReady = Promise.race([localUi?.attach(win.webContents), new Promise((resolve) => setTimeout(resolve, 2_000).unref?.())]);
@@ -2337,6 +2345,7 @@ function createWindow({ deferNavigation = false } = {}) {
   windowStateFile.install(win);
   applyUnreadBadge(win);
   if (restored.maximized && !startupScreen) win.maximize();
+  if (prepared && !startupScreen && !waitsForSkinSync) win.show();
   win.once("closed", () => {
     if (mainWindow === win) mainWindow = null;
   });
@@ -2448,7 +2457,7 @@ function createWindow({ deferNavigation = false } = {}) {
               });
             }
             const [initialCapabilities, healthResponse, ownerMutationResponse] = await Promise.all([
-              window.duskDesktop.getCapabilities(),
+              (async () => { for (const end = Date.now() + 20000; ; await new Promise((wait) => setTimeout(wait, 250))) { const next = await window.duskDesktop.getCapabilities(); if (!["starting", "checking"].includes(next.localComputer?.status) || Date.now() > end) return next; } })(),
               fetch("/api/health"),
               fetch("/api/auth/stream-ticket", { method: "POST" }),
             ]);
@@ -2902,7 +2911,7 @@ for (const method of ["state", "begin", "signInAgain", "reopen", "cancel", "refr
 ipcMain.handle("cloud-account:continueInBrowser", localWorkspaceOnly("cloud-account:continueInBrowser", (_event, intent) => ensureCloudAccount().continueInBrowser(intent)));
 // a page of the account website, opened signed in; the page is one of a fixed few and the address is built in main
 ipcMain.handle("cloud-account:openPage", localWorkspaceOnly("cloud-account:openPage", async (_event, page, workspaceId) => {
-  if (!ACCOUNT_PAGES.includes(page)) throw new Error("Unknown account page.");
+  if (page === "artifacts") return openArtifact(String(workspaceId)); if (!ACCOUNT_PAGES.includes(page)) throw new Error("Unknown account page.");
   return ensureCloudAccount().webHandoff({ page, ...(page === "workspace" ? { workspaceId: String(workspaceId) } : {}) });
 }));
 ipcMain.handle("cloud-account:checkout", localWorkspaceOnly("cloud-account:checkout", async (_event, plan, source) => {
@@ -3365,14 +3374,7 @@ app.whenReady().then(async () => {
   void startupScreen?.ready.then(() => startupTrace.mark("splash"));
   if (process.platform === "win32" && app.isPackaged && !await startAfterWindowsInstall({ dir: path.join(app.getPath("userData"), "app-update"), resourcesPath: process.resourcesPath,
     current: app.getVersion(), screen: startupScreen, Notification, isQuitting: () => desktopShutdownStarted, log: slog })) return void app.quit();
-  const credentialsLoading = evictStartupCacheOnce({
-    userData: app.getPath("userData"),
-    currentVersion: app.getVersion(),
-    clearCache: () => session.defaultSession.clearCache(),
-    log: slog,
-  }).then(() => credentialFile.load());
-  credentialsLoading.catch(() => {});
-  secureCredentials = await credentialsLoading;
+  secureCredentials = (await Promise.all([evictStartupCacheOnce({ userData: app.getPath("userData"), currentVersion: app.getVersion(), clearCache: () => session.defaultSession.clearCache(), log: slog }), credentialFile.load()]))[1];
   if (desktopShutdownStarted) return;
   session.defaultSession.on("will-download", (_event, item) => {
     item.setSavePath(collisionFreeDownloadPath(app.getPath("downloads"), item.getFilename()));
@@ -3515,14 +3517,11 @@ app.whenReady().then(async () => {
   }); startDesktopErrorReporting({ app, prefs: desktopPrefs }); if (app.isPackaged) appImageMenuEntry.sync(); if (!app.isPackaged) startDemoUpdates(); else startAppUpdates(createUpdateNotice({ request: localServerRequest, open: url => void shell.openExternal(url), memory: jsonFile(path.join(app.getPath("userData"), "update-notice.json")), held: noticePolicy().held, log: slog, notify: ({ title, body, click }) => { if (!Notification.isSupported()) return; const note = new Notification({ title, body }); note.on("click", click); note.show(); } }));
   session.defaultSession.setPermissionRequestHandler(appPermissions.request);
   session.defaultSession.setPermissionCheckHandler(appPermissions.check);
-  // Before the window, so the harness has the CUA descriptor on first render.
-  cuaReady =
-    !desktopRemoteAccess && (process.platform === "darwin" || process.platform === "linux" || process.platform === "win32")
-      ? startCua().catch((e) => {
-          console.error("[cua] start failed:", e);
-          return { mode: "unavailable", reason: String(e) };
-        })
-      : Promise.resolve({ mode: "unavailable", reason: "unsupported-platform" });
+  // The driver starts once the window shows (30 s at the latest), so it does not slow the server's start; capabilities wait for it meanwhile. A failed start never starts it.
+  const cuaWanted = Promise.withResolvers(), cuaLatest = setTimeout(() => cuaWanted.resolve(true), 30_000), skipCua = () => { clearTimeout(cuaLatest); cuaWanted.resolve(false); }; cuaReady = !desktopRemoteAccess && (process.platform === "darwin" || process.platform === "linux" || process.platform === "win32")
+    ? cuaWanted.promise.then((wanted) => wanted ? startCua() : { mode: "unavailable", reason: "startup-failed" }).catch((e) => { console.error("[cua] start failed:", e); return { mode: "unavailable", reason: String(e) }; })
+    : Promise.resolve({ mode: "unavailable", reason: "unsupported-platform" });
+  if (app.isPackaged && !desktopRemoteAccess) prepareMainWindow();
   if (desktopRemoteAccess) {
     try {
       desktopCompanionRelay = await startDesktopCompanionRelay({
@@ -3539,7 +3538,7 @@ app.whenReady().then(async () => {
     }
   } else if (devOwnServerWanted(process.env, app.isPackaged)) {
     if (!(await startDevServer())) {
-      app.quit();
+      skipCua(); app.quit();
       return;
     }
   } else if (app.isPackaged) {
@@ -3606,11 +3605,11 @@ app.whenReady().then(async () => {
     localRuntimeStarting = startup.local;
     try { await startup.local; }
     catch (error) {
-      if (!(await startup.remote) || activeRemote(environmentsState)?.id !== earlyVpsOpened) throw error;
+      if (!(await startup.remote) || activeRemote(environmentsState)?.id !== earlyVpsOpened) { skipCua(); throw error; }
       slog(`local background server did not start: ${error?.message ?? error}`);
     } finally { localRuntimeStarting = null; }
   }
-  startupTrace.mark(serverReady ? "server" : "server-failed");
+  startupTrace.mark(serverReady ? "server" : "server-failed"); if (!serverReady) skipCua();
   if (desktopShutdownStarted) return;
   if (app.isPackaged && !desktopRemoteAccess) void ensureManagedDesktop().start().then(() => companyBackupSchedule.start()).catch(() => {});
   // Fresh local use never makes a Cloud request; start only restores an existing grant.
@@ -3634,6 +3633,7 @@ app.whenReady().then(async () => {
   const deliveredOrganizationEntry = await deliverOrganizationEntry();
   const deliveredCloudEntry = await cloudEntry.ready();
   if (!hiddenStart && !restoredOrganizationEntry && !deliveredOrganizationEntry && !deliveredCloudEntry) await showHome();
+  void mainWindowShown(10_000).then(() => cuaWanted.resolve(true));
   // Reconcile incomplete setup and resume interrupted sign-out only once the local app is usable.
   if (hostedAccount) void hostedAccount.restore().catch(() => {});
   // Registering from an unreadable store would mint a second installation identity.
@@ -3661,7 +3661,7 @@ app.whenReady().then(async () => {
   slog(`startup failed: ${error?.stack ?? error}`);
   if (!startupScreen) throw error;
   startupScreen.fail(error);
-}).finally(() => allWindowsClosedQuit.settleStartup());
+}).finally(() => { discardPreparedMainWindow(); allWindowsClosedQuit.settleStartup(); });
 
 const allWindowsClosedQuit = createAllWindowsClosedQuit({
   app,

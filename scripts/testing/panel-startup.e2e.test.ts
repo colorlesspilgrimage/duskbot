@@ -20,6 +20,9 @@ it.skipIf(!enabled)("paints the saved panel mascot with the first chat while eng
   try {
     await runControlDusk(["new-bot", "--name", "Pepper", "--url", fixture.info.url]);
     preview = await mountPreview(fixture, { entry: "/scripts/testing/panel-startup-preview.tsx", route: "/__panel-startup.html", title: "Isolated panel startup", logLevel: "error", hmr: false, extraRoutes: [
+      // GET /api/boot carries the engine status inside the chat's own reply, so it can't be held apart; a 404 here is
+      // a server without that route, where the app reads the chat and the engine status separately
+      { path: "/api/boot", method: "GET", handler: (_req, res) => { res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: "not found" })); } },
       { path: "/api/instances", method: "GET", handler: (_req, res) => { engineReads++; held.add(res); res.once("close", () => held.delete(res)); } },
       { path: /^\/api\/bots\/[^/]+\/computer$/, method: "GET", handler: (_req, res) => { computerReads++; held.add(res); res.once("close", () => held.delete(res)); } },
       { path: /^\/api\/bots\/[^/]+\/computer\/(?:control|power|start)$/, method: "POST", handler: (_req, res) => { controlWrites++; res.writeHead(409).end(); } },

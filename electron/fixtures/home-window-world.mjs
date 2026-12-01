@@ -30,7 +30,7 @@ export function world({ clean = null, journal = done(), marker = null, state = c
     remembered, remembers: [], left: [], dropped: [], redeemed: [], rehomes: [], rehomeThrows: false,
     url, timers: [], intervals: [],
     /** Remove from list on the Admin: each Cloud asked about, and what the Admin answers (`removed` takes it off the session's list). */
-    hides: [], removeAnswer: "removed",
+    hides: [], checkouts: [], removeAnswer: "removed",
     /** A page whose load never finishes, by its address (the place answered the look, then nothing). */
     stall: () => false,
     /** A page that is there (its address committed) but never finishes loading, by its address. */
@@ -72,6 +72,8 @@ export function world({ clean = null, journal = done(), marker = null, state = c
     begin: async () => { w.signIns.push("begin"); w.state = w.signInFails ? { status: "signed-out", message: "signin-failed" } : { status: "connecting" }; },
     signOut: async () => { w.signIns.push("out"); w.state = { status: "signed-out" }; },
     reopen: async () => { w.signIns.push("reopen"); },
+    offer: async () => ({ plans: [{ tier: "starter" }, { tier: "pro" }] }),
+    async checkout(plan, source) { w.checkouts.push([plan, source]); return { outcome: "opened" }; },
     async hideCloud(cloudId) {
       w.hides.push(cloudId);
       if (w.removeAnswer === "removed") w.state = { ...w.state, clouds: (w.state?.clouds ?? []).filter((cloud) => cloud.id !== cloudId) };

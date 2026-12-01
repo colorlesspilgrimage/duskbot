@@ -168,6 +168,40 @@ describe("a sign-in the Keychain kept through a delete and reinstall", () => {
     expect(onLinked).toHaveBeenCalledWith(expect.objectContaining({ id: "linked" }), "session", "Home cloud");
   });
 
+  it("add another account from Settings goes back to where the person was, still signed in to the account in use", async () => {
+    keptSignIn();
+    let androidBack: (() => boolean) | undefined;
+    platform = { ...platform, onBack: (listener) => { androidBack = listener; return () => { androidBack = undefined; }; } };
+    const kept = secrets.get("dusk.account");
+    const onCancel = vi.fn();
+    await mount(onboarding({ startAtLink: true, startAt: "addAccount", onCancel }));
+    await settle();
+    expect(heading()).toBe("Log in to dusk bot");
+    await press("[data-step=signin] button[aria-label=Back]");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(heading(), "never the screen for linking a computer").toBe("Log in to dusk bot");
+    let handled: boolean | undefined;
+    await act(async () => { handled = androidBack?.(); });
+    expect(handled).toBe(true);
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    expect(sessionEnded).toBe(false);
+    expect(secrets.get("dusk.account")).toBe(kept);
+  });
+
+  it("another account picked on the places screen goes back to the places", async () => {
+    keptSignIn();
+    await mount(onboarding({ startAtLink: true, onCancel: vi.fn() }));
+    await press("[data-entry=signin]");
+    await settle();
+    expect(heading()).toBe("Pick where to work");
+    await press("[data-entry=other-account]");
+    expect(heading()).toBe("Log in to dusk bot");
+    await press("[data-step=signin] button[aria-label=Back]");
+    await settle();
+    expect(heading()).toBe("Pick where to work");
+    expect(sessionEnded).toBe(false);
+  });
+
   it("Sign out there ends the session on the service and forgets it on the phone", async () => {
     keptSignIn();
     await mount(onboarding());

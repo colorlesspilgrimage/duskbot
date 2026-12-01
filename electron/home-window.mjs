@@ -9,7 +9,8 @@
 // shown place's verified origin, nothing else. A team is only ever one the Admin's session lists, paired through the
 // Admin's team pairing (its claims are the Admin's), never an address a page supplied.
 import { cloudHomeConnectUrl, cloudSetupOf, cloudUnreachableText, machineSetup, readyCloudOrigin } from "./cloud-home.mjs";
-import { cloudMachine, cloudState, otherOwnClouds, ownCloud } from "./cloud-list.mjs";
+import { cloudMachine, otherOwnClouds, ownCloud } from "./cloud-list.mjs";
+import { buyBack, cloudScreen } from "./listed-cloud-screen.mjs";
 import { asleepAnswer, BACKGROUND_HEADERS, goneAnswer, providerPausePage, SIGNED_IN_MS } from "./cloud-power.mjs";
 import { awayIn, parseJournal } from "./one-home.mjs";
 
@@ -115,24 +116,13 @@ export function noWayHome(worked, state) {
   return worked.other === true || !state?.account?.id || ["signed-out", "connecting", "connected"].includes(state.status);
 }
 
+export { cloudScreen };
+
 /** A place besides My Cloud: a team's Cloud, or another Cloud of the person's own (`own`), each the session's. */
 export const otherPlace = (place) => place?.kind === "team" || place?.kind === "own";
 
 /** A place's plan problem. A team's User can't do anything about it, so the screen sends them to its owner (`member`). */
 const planScreen = (machine, place) => ({ screen: "plan", machine, ...(place?.kind === "team" && place.role === "member" ? { member: true } : {}) });
-
-/**
- * This computer's screen for a Cloud the session's list says isn't running, so its address is never looked up: it has ended
- * (stopped too; `deleteAt`, when its kept files are deleted), its checkout wasn't finished, or its payment has a problem, each
- * named and with Remove from list while its owner may (`removable`); or its setup's step. Null for one that opens.
- */
-export function cloudScreen(cloud) {
-  const state = cloudState(cloud);
-  if (!state) return null;
-  if (state === "setup") return { screen: "setup", ...(cloud.setup?.step ? { step: cloud.setup.step } : {}) };
-  return { screen: state, name: cloud.name, ...(state === "ended" && cloud.deleteAfter ? { deleteAt: cloud.deleteAfter } : {}),
-    ...(state === "payment" && cloud.payment ? { deleteAt: cloud.payment.fixBy, ...(cloud.payment.trial ? { trial: true } : {}) } : {}), ...(cloud.removable ? { removable: true } : {}) };
-}
 
 /** Another Cloud of the person's own, asked for (`{ cloud }`) or remembered: the session's word, as placeOf reads a team. One
  * the connected session no longer lists is simply My Cloud again; while the Admin can't be asked it opens as it was saved. */
@@ -820,6 +810,7 @@ export function createHomeWindow(deps) {
       await show({ place: "cloud" });
       return outcome;
     },
+    buyBack: () => buyBack(screen, account()),
     /** My Cloud is asked for and not open yet: the window shows this computer's screen for it. */
     asking: () => Boolean(asked),
     refresh,
@@ -989,6 +980,7 @@ export function installHomeWindowIpc({ ipcMain, homeWindow, cloudPage }) {
   ipcMain.handle("home:state", from("home:state", screenPage, () => homeWindow.view()));
   ipcMain.handle("home:retry", from("home:retry", screenPage, () => homeWindow.retry().then(() => homeWindow.view())));
   ipcMain.handle("home:remove", from("home:remove", screenPage, () => homeWindow.remove()));
+  ipcMain.handle("home:buy-back", from("home:buy-back", screenPage, () => homeWindow.buyBack()));
   ipcMain.handle("home:sign-in", from("home:sign-in", (event) => screenPage(event) || cloudPage(event) === "cloud" || (homeWindow.homePage(event) && homeWindow.shown()?.kind === "own"), () => homeWindow.signIn()));
   ipcMain.handle("home:repair", from("home:repair", (event) => homeWindow.homePage(event), () => homeWindow.repair()));
   ipcMain.handle("home:wake", from("home:wake", screenPage, (intent, send) => homeWindow.wake(intent, send)));

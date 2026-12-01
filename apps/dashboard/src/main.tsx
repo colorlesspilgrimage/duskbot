@@ -3,7 +3,7 @@ import { lazy, StrictMode, Suspense, useEffect, type ComponentType, type ReactNo
 import { createRoot } from "react-dom/client";
 import { CloudDataProvider, useCloud } from "./data/cloud";
 import { SessionProvider, useSession } from "./data/session";
-import { navigate, useLocation } from "./lib/router";
+import { navigate, useLocation, withBase } from "./lib/router";
 import { initTheme } from "./lib/theme";
 import { planIntent, planQuery } from "./lib/site";
 import { reportPageErrors } from "./lib/page-errors";
@@ -91,7 +91,15 @@ const SIGN_IN_PATHS = ["/signin", "/sign-in", "/signup"];
 // older links keep working
 const MOVED: Record<string, string> = { "/settings": "/account", "/devices": "/account#devices", "/connect": "/workspaces#add", "/signin": "/", "/sign-in": "/", "/signup": "/" };
 
+/** the account service answers this page itself and sends the browser on to artifacts.dusk.bot: a sign-in that
+ * came back here in the page needs a full load to reach it */
+function ArtifactsHop() {
+  useEffect(() => { location.replace(withBase(`/artifacts${location.search}`)); }, []);
+  return null;
+}
+
 function route(path: string): ReactNode {
+  if (path === "/artifacts") return <ArtifactsHop />;
   if (path === "/") return <HomePage />;
   if (path === "/cloud") return <CloudDesktopPage />;
   if (path === "/workspaces") return <WorkspacesPage />;

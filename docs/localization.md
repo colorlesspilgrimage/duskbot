@@ -22,8 +22,9 @@ an English fallback.
 
 ## Source hashes are recorded at release
 
-`src/locales/source-hashes.json` holds, per language, the sha256 of the
-English each translation was made from. A pull request does not edit it:
+`src/locales/source-hashes.json` records which English text each translation was
+made from. It groups matching SHA-256 hashes by translation key and lists the
+languages covered by each hash. Routine translation PRs leave the ledger alone.
 
 - a new translated key has no hash yet and counts as current;
 - a removed key's hash is left in place and ignored;

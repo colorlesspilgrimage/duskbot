@@ -234,7 +234,7 @@ const SURFACES: Surface[] = [
         // each surface from a clean start: an open panel or a settings page must not carry over to the next
         await evaluate(`try { localStorage.clear(); sessionStorage.clear(); } catch {} true`).catch(() => undefined);
         await request("Page.navigate", { url: surface.onboarding ? `${freshPreview!.previewUrl}?onboarding=${surface.onboarding}&skin=${skin}` : `${preview.previewUrl}?skin=${skin}${surface.query ? `&${surface.query}` : ""}` });
-        await expect.poll(() => evaluate(`Boolean(window.__surfaceGallery?.ready)`).catch(() => false), { timeout: 120_000 }).toBe(true);
+        await expect.poll(() => evaluate(`Boolean(window.__surfaceGallery?.ready)`).catch(() => false), { timeout: 120_000, message: `${shot} never loaded its bots` }).toBe(true);
         let opened = true;
         if (surface.onboarding) opened = await expect.poll(() => evaluate(`document.querySelector("[data-welcome]")?.getAttribute("data-welcome")`), { timeout: 15_000 }).toBe(surface.onboarding).then(() => true, () => false);
         if (surface.open) {

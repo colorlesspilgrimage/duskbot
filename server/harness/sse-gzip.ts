@@ -6,7 +6,7 @@
 import type { OutgoingHttpHeaders, ServerResponse } from "node:http";
 import { constants, createGzip, type Gzip } from "node:zlib";
 
-import { acceptsGzip, isTunnelReply, varyOnEncoding } from "./tunnel-gzip.ts";
+import { acceptsGzip, isTunnelReply, varyOnEncoding } from "../../shared/tunnel-gzip.ts";
 
 /** What an event stream's frames are written to: the response, or the gzip in front of it. */
 export type EventStreamOut = ServerResponse | Gzip;

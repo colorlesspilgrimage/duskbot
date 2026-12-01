@@ -6,9 +6,11 @@ import { trailAction } from "@/lib/trail-actions";
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
 import { cloudWakingLoad, WAKING_LOAD_MS } from "./waking-load";
 import { awayFromChat, chatInFront, noteChatInFront } from "@/lib/chat-in-front";
-import { answerOf, api, ApiError, snapshotArrays } from "./api";
+import { api, ApiError, snapshotArrays } from "./api";
 import { QueuedBehindError, sendOutbox } from "./send-outbox"; import { inThreadOrder } from "./send-order";
-import { chatSnapshotPath, MESSAGE_PAGE_SIZE, takeBootRead } from "./boot-reads";
+import { chatSnapshotPath, MESSAGE_PAGE_SIZE } from "./boot-reads";
+import { bootPart, loadSnapshotBoundary, normalizeSnapshotFailure, readFirstChat, type SyncPart, type SyncState } from "./startup-reads";
+export { backgroundSyncing, loadSnapshotBoundary } from "./startup-reads";
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { BotMovedTo, BotVisibility, CardAnswerer, CloudBackend, ConnectorToolGrant, EffortLevel, InstalledPackageMetadata, LiveCallState, ServerFrame, GroupThreadUsage, SteerQueueReason, WireBot, WireGroup, WireTask, OptionCardData as WireOptionCard } from "../../shared/wire";
@@ -28,7 +30,8 @@ import { foldSnapshotOntoStreamed, patchedGroups, roomAnswers, snapshotPatch } f
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
 import { reduceSwitchBranch, reduceTruncateFrom } from "./branch-actions";
 import { firstLivePage, heldTranscript, keepBotNavigation, keepGroupNavigation, navigatedSince, openElsewhere, pendingSendFollows, visibleMessages } from "./snapshot-navigation";
-import { createTranscriptCache, indexedDbShelf, reconcileTranscript, type CachedTranscript } from "./transcript-cache";
+import { createTranscriptCache, indexedDbShelf, reconcileTranscript, type CachedTranscript, type SavedStart } from "./transcript-cache";
+import { savedSelection, showSaved, type DataSource } from "./saved-chat-list";
 import { TranscriptShelfScope } from "./transcript-scope";
 export { shownTranscript, visibleMessages } from "./snapshot-navigation";
 export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
@@ -77,6 +80,7 @@ import { createBotPatchQueue, flushWhenLeaving, keepaliveFits, type BotUpdatePat
 import { liveCallFromFrame, nextLiveCallLookup } from "./live-call";
 import { isNoAiRefusal, refusalConnects, refusalFoundAi, useChatErrorClear } from "./chat-error";
 import { openLiveEvents, publishLiveFrame, publishMissedFrames, withoutScreenPixels } from "@/lib/live-events";
+import { readOnCurrentRoute } from "@/lib/route-change";
 import { unlessRefused } from "@/lib/admin-scope";
 import { olderRunsSince, ROUTINE_RUNS_WINDOW_MS, trimRoutineRuns, withOlderRoutineRuns } from "./routine-runs";
 import { reconcileSnapshotQueues, rememberConsumedQueueId, replaceBotQueues } from "./queue-receipts";
@@ -125,7 +129,7 @@ export type SecretRequestCardData = Omit<import("../../shared/wire").SecretReque
 
 export type ComputerControlState = { held: boolean; helpReason: string | null; help?: import("../../shared/wire").ComputerHelpRef | null };
 
-export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "automation" | "routineStart" | "publishedPage" | "products" | "document" | "sender" | "setupSuggestion" | "offer" | "helperIntro" | "helperFollowup" | "setupOffer" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "bugReport" | "media" | "unconfirmed" | "peerResume" | "quietRun" | "autoSummary"> {
+export interface Message extends Pick<import("../../shared/wire").WireMessage, "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "automation" | "routineStart" | "publishedPage" | "products" | "document" | "artifact" | "sender" | "setupSuggestion" | "offer" | "helperIntro" | "helperFollowup" | "setupOffer" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "bugReport" | "media" | "unconfirmed" | "peerResume" | "quietRun" | "autoSummary"> {
   id: string;
   role: "bot" | "user";
   kind: "text" | "options" | "activity" | "screen" | "connector" | "secret" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "call" | "widget" | "app";
@@ -497,7 +501,7 @@ export type AppSettingsSection =
   | "activity"
   | "backups"
   | "skills" | "import" | "updates"
-  | "texting" | "permissions" | "advanced" | "apps" | "looks" | "bots" | "data" | "builder" | "about" | "transfer" | "voice";
+  | "texting" | "permissions" | "advanced" | "apps" | "looks" | "bots" | "data" | "builder" | "about" | "transfer" | "voice" | "artifacts";
 
 export type BotSettingsSection =
   | "overview"
@@ -583,6 +587,11 @@ export interface AppState {
   loadFailed?: true;
   /** the first chat snapshot is waiting for the person's dusk cloud to wake; asked for again every moment meanwhile */
   loadWaking?: true;
+  /** what still loads after the open chat is drawn: the side data (engines, settings, routines, notifications,
+   *  webhooks) and the other chats' messages; a loading mark shows beside the name while either is syncing */
+  sync: Record<SyncPart, SyncState>;
+  /** where the list and open chat on screen came from; `hydrated` is set with "fresh" only */
+  source: DataSource;
   error: string | null;
   notice: { kind: "thread-gone" | "bot-gone" | "steer-images" | "note"; botName: string | null; text?: string;
     /** an AI found on this computer the note offers to turn on; `connect`: none, so the note opens the connect flow */
@@ -618,6 +627,7 @@ export type Action =
       loadedThreads?: string[];
     }
   | { type: "transcriptsCached"; transcripts: readonly CachedTranscript[] }
+  | { type: "savedChatList"; start: SavedStart }
   | { type: "transcriptSnapshot"; threadId: string; messages: Message[]; hasMore: boolean; activeLeafId?: string | null; generation: number; heldAtStart: Message[]; leafAtStart?: string | null }
   | { type: "botQueues"; queues: AppState["pendingQueued"] }
   | { type: "sections"; sections: string[] }
@@ -763,6 +773,7 @@ export type Action =
   | { type: "connected"; value: boolean }
   | { type: "loadFailed" }
   | { type: "loadWaking" }
+  | { type: "sync"; part: SyncPart; sync: SyncState }
   | { type: "error"; message: string | null }
   | { type: "notice"; notice: AppState["notice"] }
   | { type: "revealThread"; threadId: string }
@@ -907,7 +918,7 @@ export function reducer(state: AppState, action: Action): AppState {
         sections: action.sections ?? [],
         computerControl: action.computerControl,
         selectedId,
-        hydrated: true as const,
+        hydrated: true as const, source: "fresh" as const,
         loadFailed: undefined,
         loadWaking: undefined,
         backgroundThreadEvents: {},
@@ -949,6 +960,8 @@ export function reducer(state: AppState, action: Action): AppState {
       }
       return owner ? reconcileSnapshotQueues(loaded, [owner]) : loaded;
     }
+    case "savedChatList":
+      return showSaved(state, action.start);
     case "transcriptsCached": {
       const cached = new Map(action.transcripts.map((entry) => [entry.threadId, entry]));
       const seed = <T extends Bot | Group>(owner: T): T => {
@@ -1436,6 +1449,8 @@ export function reducer(state: AppState, action: Action): AppState {
       return state.hydrated || state.loadFailed ? state : { ...state, loadFailed: true, loadWaking: undefined };
     case "loadWaking":
       return state.hydrated || state.loadWaking ? state : { ...state, loadWaking: true, loadFailed: undefined };
+    case "sync":
+      return state.sync[action.part] === action.sync ? state : { ...state, sync: { ...state.sync, [action.part]: action.sync } };
     case "error":
       return {
         ...(action.message && state.selectedId
@@ -1887,6 +1902,8 @@ export const initialState: AppState = {
   focusMessage: null,
   unreadDivider: null,
   connected: false,
+  sync: { peripherals: "syncing", transcripts: "syncing" },
+  source: "none",
   error: null,
   notice: null,
   revealThread: null,
@@ -2035,27 +2052,6 @@ export async function requestConfirmedBotDeletion<Answer>(
   }
 }
 
-export interface PeripheralSnapshotLoad<Key extends string = string> {
-  key: Key;
-  load: () => Promise<void>;
-}
-
-function normalizeSnapshotFailure(cause: unknown): Error {
-  return cause instanceof Error ? cause : new Error(String(cause));
-}
-
-export async function loadSnapshotBoundary<Key extends string>(
-  loadChat: () => Promise<void>,
-  peripherals: readonly PeripheralSnapshotLoad<Key>[],
-  onPeripheralFailure: (part: PeripheralSnapshotLoad<Key>, error: Error) => void,
-): Promise<boolean> {
-  const chat = Promise.resolve().then(loadChat);
-  for (const part of peripherals) {
-    void Promise.resolve().then(part.load).catch((error) => onPeripheralFailure(part, normalizeSnapshotFailure(error)));
-  }
-  return chat.then(() => true, () => false);
-}
-
 export function runtimeFrameAction(event: RuntimeEvent): Action | null {
   noteRuntimeTurn(event);
   return event.type === "turn.started" || event.type === "session.model-variants" || event.type === "turn.completed"
@@ -2100,7 +2096,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state), selectionRevision = useRef(0);
   stateRef.current = state; const hostTts = state.config?.tts; useEffect(() => noteHostVoice(hostTts), [hostTts]);
   const shelfScope = useContext(TranscriptShelfScope);
-  const [transcriptCache] = useState(() => createTranscriptCache(indexedDbShelf(globalThis.indexedDB, shelfScope)));
+  const [transcriptCache] = useState(() => createTranscriptCache(indexedDbShelf(globalThis.indexedDB, shelfScope), { opensOn: (saved) => savedSelection(saved, readLastConversation()) }));
   const invalidateTranscripts = useSelectedTranscript(state, rawDispatch, MESSAGE_PAGE_SIZE, transcriptCache);
   useTranscriptCache(state, rawDispatch, transcriptCache);
   const clearChatError = useCallback(() => {
@@ -2953,11 +2949,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     const lifecycle = new AbortController();
-    const readSnapshot = <T,>(path: string) => api<T>(path, { signal: lifecycle.signal, timeoutMs: 30_000 });
+    const readSnapshot = <T,>(path: string, signal = lifecycle.signal) => api<T>(path, { signal, timeoutMs: 30_000 });
     type PeripheralKey = "instances" | "config" | "routines" | "webhooks" | "notifications";
+    type PartSource = { since: number; read: <T>(path: string) => Promise<T> };
     type PeripheralPart = {
       key: PeripheralKey;
-      request: () => Promise<() => void>;
+      request: (source: PartSource) => Promise<() => void>;
     };
     type PeripheralRefresh = {
       attempt: number;
@@ -2977,36 +2974,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const peripheralParts: PeripheralPart[] = [
       {
         key: "instances",
-        request: async () => {
-          const answer = await unlessRefused<{ instances: InstanceInfo[] } | null>("/api/instances", async () => snapshotArrays<{ instances: InstanceInfo[] }>(await readSnapshot("/api/instances"), "instances"), null);
+        request: async ({ read }) => {
+          const answer = await unlessRefused<{ instances: InstanceInfo[] } | null>("/api/instances", async () => snapshotArrays<{ instances: InstanceInfo[] }>(await read("/api/instances"), "instances"), null);
           return () => { if (answer) rawDispatch({ type: "instances", instances: answer.instances }); };
         },
       },
       {
         key: "config",
-        request: async () => {
-          const config = await readSnapshot<ConfigStatus>("/api/config");
+        request: async ({ read }) => {
+          const config = await read<ConfigStatus>("/api/config");
           return () => rawDispatch({ type: "configStatus", config });
         },
       },
       {
         key: "routines",
-        request: async () => {
-          const since = Date.now() - ROUTINE_RUNS_WINDOW_MS, { routines, runs } = snapshotArrays(await readSnapshot<{ routines: Routine[]; runs: RoutineRun[] }>(`/api/routines?since=${since}`), "routines", "runs");
+        request: async ({ read, since }) => {
+          const { routines, runs } = snapshotArrays(await read<{ routines: Routine[]; runs: RoutineRun[] }>(`/api/routines?since=${since}`), "routines", "runs");
           return () => rawDispatch({ type: "routinesHydrated", routines, runs, since });
         },
       },
       {
         key: "notifications",
-        request: async () => {
-          const { notifications } = await readSnapshot<{ notifications: NotificationLogEntry[] }>("/api/notifications");
+        request: async ({ read }) => {
+          const { notifications } = await read<{ notifications: NotificationLogEntry[] }>("/api/notifications");
           return () => rawDispatch({ type: "notificationsHydrated", notifications: Array.isArray(notifications) ? notifications : [] });
         },
       },
       ...(window.duskDesktop?.remoteClient?.active ? [] : [{
         key: "webhooks",
-        request: async () => {
-          const { webhooks, attempts, ingress } = snapshotArrays(await readSnapshot<{ webhooks: WebhookTrigger[]; attempts?: WebhookAttempt[]; ingress: WebhookIngressStatus }>("/api/webhooks"), "webhooks");
+        request: async ({ read }) => {
+          const { webhooks, attempts, ingress } = snapshotArrays(await read<{ webhooks: WebhookTrigger[]; attempts?: WebhookAttempt[]; ingress: WebhookIngressStatus }>("/api/webhooks"), "webhooks");
           return () =>
             rawDispatch({ type: "webhooksHydrated", webhooks, attempts: attempts ?? [], ingress });
         },
@@ -3031,7 +3028,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const stop = onCloudPower((asleep) => { if (!asleep) { stop(); if (alive) retry(); } });
       }, delay);
     };
-    const loadPeripheral = async (part: PeripheralPart, protectLiveFrames: boolean): Promise<void> => {
+    const ownRoute = (): PartSource => ({ since: Date.now() - ROUTINE_RUNS_WINDOW_MS, read: readSnapshot });
+    // the side data is syncing while any of its reads is under way
+    let peripheralReads = 0;
+    const loadPeripheral = (part: PeripheralPart, protectLiveFrames: boolean, source = ownRoute()): Promise<void> => {
+      if (peripheralReads++ === 0) rawDispatch({ type: "sync", part: "peripherals", sync: "syncing" });
+      return readPeripheral(part, protectLiveFrames, source).finally(() => { if (--peripheralReads === 0 && alive) rawDispatch({ type: "sync", part: "peripherals", sync: "idle" }); });
+    };
+    const readPeripheral = async (part: PeripheralPart, protectLiveFrames: boolean, source: PartSource): Promise<void> => {
       const refresh = refreshState(part.key);
       if (refresh.timer) {
         clearTimeout(refresh.timer);
@@ -3040,7 +3044,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const generation = ++refresh.generation;
       const version = refresh.version;
       try {
-        const apply = await part.request();
+        const apply = await part.request(source);
         if (!alive || refresh.generation !== generation) return;
         // A retry must never replace a live patch that arrived after its request began.
         if (protectLiveFrames && refresh.version !== version) {
@@ -3089,7 +3093,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       taskIdsAtStart: marks.taskIdsAtStart,
       resumeId: readLastConversation() ?? undefined,
     });
-    const selectedPath = () => chatSnapshotPath(stateRef.current.selectedId || readLastConversation() || "");
+    const selectedChat = () => stateRef.current.selectedId || readLastConversation() || "";
+    const selectedPath = () => chatSnapshotPath(selectedChat());
     let chatError: unknown;
     const loadAll = async (): Promise<boolean> => {
       const marks = beginLoad();
@@ -3152,12 +3157,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return hydrationPromise;
     };
-    // the snapshot the page asked for as it loaded (src/state/boot-reads.ts), drawn as soon as it lands
-    const bootRead = takeBootRead(selectedPath());
-    const bootChat = bootRead
-      ? bootRead.then((res) => answerOf<ChatSnapshot>(res)).then((answer) => snapshotArrays(answer, "bots")).catch(() => null)
-      : null;
-    let hydrationFallback = bootChat ? undefined : setTimeout(hydrate, 1_000);
+    let hydrationFallback: ReturnType<typeof setTimeout> | undefined;
 
     handleFrame = (frame) => {
       // a preference changed at this place, maybe at another of the person's
@@ -3355,16 +3355,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }); };
     retryHydrate = () => { if (!hydrated) { clearTimeout(loadRetry); void hydrate(); } };
     rereadSnapshot = () => { if (!hydrationPromise) void hydrate(); };
-    if (!bootChat) startLive(null);
-    else void bootChat.then((answer) => {
+    void readOnCurrentRoute((signal) => readFirstChat<ChatSnapshot>(selectedChat(), <T,>(path: string) => readSnapshot<T>(path, signal)), lifecycle.signal).then((first) => {
       if (!alive) return;
       // the stream resumes after the snapshot's own cursor, so nothing between the two is lost; a server that cannot
       // replay that far says so in its hello and the store reads a snapshot as it always did
-      if (answer?.cursor && !hydrated && !hydrationPromise) {
-        applyChat(answer, beginLoad());
+      if (first?.chat.cursor && !hydrated && !hydrationPromise) {
+        applyChat(first.chat, beginLoad());
         hydrated = true;
-        for (const part of peripheralParts) void loadPeripheral(part, true).catch((error) => schedulePeripheralRetry(part, error));
-        startLive(answer.cursor);
+        const boot = first.boot;
+        for (const part of peripheralParts) {
+          const source = boot && { since: boot.since, read: async <T,>() => bootPart<T>(boot.reply[part.key]) };
+          void loadPeripheral(part, true, source).catch((error) => schedulePeripheralRetry(part, error));
+        }
+        startLive(first.chat.cursor);
         return;
       }
       hydrationFallback = setTimeout(hydrate, 1_000);

@@ -16,10 +16,9 @@ export function homeFolders<T extends { at: number; unread: boolean }>(entries: 
     list.push(entry);
     byName.set(name, list);
   }
-  const newest = (a: T, b: T) => b.at - a.at;
-  const folders = [...byName].map(([name, list]) => ({ name, entries: list.sort(newest), unread: list.filter((entry) => entry.unread).length }))
+  const folders = [...byName].map(([name, list]) => ({ name, entries: list, unread: list.filter((entry) => entry.unread).length }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-  return { folders, loose: loose.sort(newest) };
+  return { folders, loose };
 }
 
 function readCollapsed(): string[] {
