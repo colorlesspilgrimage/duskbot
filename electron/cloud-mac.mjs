@@ -27,7 +27,7 @@ const CONNECTED_MS = 60_000;
 /** The indicator stays up this long after a screen action, so a bot's run of clicks reads as one session. */
 export const ON_SCREEN_MS = 15_000;
 export const SCREEN_OFF = "The person has not let cloud bots use this computer's screen. It did not run.";
-export const SCREEN_NOT_READY = "Computer control is not on in dusk bot on this computer (it needs Accessibility and Screen Recording), so the screen is out of reach. It did not run.";
+export const SCREEN_NOT_READY = `Computer control is not on in dusk bot on this computer${process.platform === "darwin" ? " (it needs Accessibility and Screen Recording)" : ""}, so the screen is out of reach. It did not run.`;
 const KEY_RETRY_MS = 10 * 60_000;
 const ACCESS_ASK_MS = 10 * 60_000;
 
@@ -227,6 +227,7 @@ const SCREEN_JOBS = new Set(["mac_screen", "mac_screen_tools", "mac_screen_acces
 export function createCloudMac(deps) {
   const home = deps.home ?? homedir();
   const device = deviceName();
+  const allowScreen = process.platform === "darwin" ? "allow dusk bot under Accessibility and Screen Recording in System Settings there" : "turn on computer control for dusk bot there";
   const now = deps.now ?? Date.now;
   const log = deps.log ?? (() => {});
   const saved = readPrefs(deps.prefs, deps.log ?? (() => {}));
@@ -289,11 +290,11 @@ export function createCloudMac(deps) {
     if (job.tool === "mac_screen_access") {
       const ready = { ok: true, result: { structured: { screenReady: true } } };
       if (deps.screen.available()) return { ...ready, result: { ...ready.result, text: "Computer control is already on here; the screen tools are on their way." } };
-      if (now() - accessAskedAt < ACCESS_ASK_MS) return { ok: true, result: { text: "Already asked on the Mac a moment ago: the person needs to allow dusk bot under Accessibility and Screen Recording there. Carry on without the screen until they have." } };
+      if (now() - accessAskedAt < ACCESS_ASK_MS) return { ok: true, result: { text: `Already asked on the ${device} a moment ago: the person needs to ${allowScreen}. Carry on without the screen until they have.` } };
       accessAskedAt = now();
       const asked = await deps.screen.requestAccess?.().then(() => deps.screen.available(), () => false);
       return asked ? { ...ready, result: { ...ready.result, text: "Computer control is on now. The screen tools appear on your next turn." } }
-        : { ok: true, result: { text: "Asked on the Mac: the person needs to allow dusk bot under Accessibility and Screen Recording in System Settings there. Tell them, then carry on without the screen until they have." } };
+        : { ok: true, result: { text: `Asked on the ${device}: the person needs to ${allowScreen}. Tell them, then carry on without the screen until they have.` } };
     }
     if (job.tool === "mac_screen_tools") {
       try { return { ok: true, result: { text: JSON.stringify(await deps.screen.tools()) } }; }

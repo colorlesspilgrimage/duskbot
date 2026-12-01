@@ -95,7 +95,7 @@ export function installCloudMac(deps) {
     const options = {
       type: "warning", buttons: ["Let them use the screen", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
       message: `Let your cloud bots use this ${device}'s screen?`,
-      detail: `Bots on your dusk cloud will be able to see the apps on this ${device} and click and type in them, as you, when you ask them to. While one does, the menu bar says so, with Stop.`,
+      detail: `Bots on your dusk cloud will be able to see the apps on this ${device} and click and type in them, as you, when you ask them to. While one does, the ${device === "Mac" ? "menu bar" : "tray"} says so, with Stop.`,
     };
     const win = parent();
     const { response } = win ? await deps.dialog.showMessageBox(win, options) : await deps.dialog.showMessageBox(options);

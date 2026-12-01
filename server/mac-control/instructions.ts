@@ -22,14 +22,11 @@ export interface CloudMacLimits { mode: "auto" | "ask" | "never"; limited: boole
 
 /** The tools keep their mac_ names on every platform; only the words a bot reads follow the computer it is linked to. */
 export function forPlatform(text: string, platform?: string): string {
-  return platform === "linux" ? text.replace(/\bMac\b/g, "computer").replace(/\bzsh\b/g, "bash") : text;
+  return platform === "linux" ? text.replace(/Accessibility and Screen Recording/g, "computer control").replace(/\bMac\b/g, "computer").replace(/\bzsh\b/g, "bash") : text;
 }
 
-const CLOUD_LINUX_NO_SCREEN_PROMPT = "You cannot see or use the computer's screen: it only runs commands, files and links. When a task needs the screen, say so in one sentence.";
-
 /** What the bot may do on the Mac's screen: its driver's tools as mac_<tool>, or the one line on how to allow it. */
-function cloudMacScreen({ screen, screenAccess, platform }: CloudMacLimits): string {
-  if (platform === "linux" && !screen && !screenAccess) return CLOUD_LINUX_NO_SCREEN_PROMPT;
+function cloudMacScreen({ screen, screenAccess }: CloudMacLimits): string {
   return screen ? CLOUD_MAC_SCREEN_PROMPT : screenAccess ? CLOUD_MAC_SCREEN_ACCESS_PROMPT : CLOUD_MAC_NO_SCREEN_PROMPT;
 }
 

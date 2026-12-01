@@ -18,7 +18,7 @@ import { isMacToolName, type MacControlStatus, type MacToolName } from "../../sh
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { PromptPart } from "../system-prompt.ts";
-import { CLOUD_MAC_UNLINKED_PROMPT, cloudMacInstructions, cloudMacPrompt, MAC_ASK_UNANSWERED_TEXT, MAC_INSTRUCTIONS, MAC_OFFLINE_TEXT, MAC_PROMPT, SCREEN_NEEDS_ACCESS_TEXT, SCREEN_OFF_TEXT } from "./instructions.ts";
+import { CLOUD_MAC_UNLINKED_PROMPT, cloudMacInstructions, cloudMacPrompt, forPlatform, MAC_ASK_UNANSWERED_TEXT, MAC_INSTRUCTIONS, MAC_OFFLINE_TEXT, MAC_PROMPT, SCREEN_NEEDS_ACCESS_TEXT, SCREEN_OFF_TEXT } from "./instructions.ts";
 import { macJobOutcome, MacJobs, MAC_RESULT_MAX_BYTES, type MacDownload } from "./jobs.ts";
 import { isMacSealKey, openMacOutcome, readLinkSigningKey, sealMacJob } from "./seal.ts";
 import { localComputerRelay } from "../local-computer-guidance.ts";
@@ -60,7 +60,7 @@ export interface MacControlDeps {
   /** A dusk cloud (docs/cloud-uses-mac.md): its own catalog, sealed jobs, and the person's answer first when the Mac asks for that. */
   cloud?: {
     /** null to go ahead, "task" to go ahead and allow the rest of this task's outside-content asks, else what the bot is told. */
-    approve(bot: MacBot, turn: Turn, tool: CloudMacToolName | "mac_screen", args: Record<string, unknown>, reason: string): Promise<string | null | { task: true }>;
+    approve(bot: MacBot, turn: Turn, tool: CloudMacToolName | "mac_screen", args: Record<string, unknown>, reason: string, platform?: string): Promise<string | null | { task: true }>;
     /** The turn has read outside content (a page, an email, a message, another bot's words) since the person's last message. */
     tainted?(turn: Turn): boolean;
     /** The turn just read outside content on the Mac's screen; the rest of it counts as tainted. */
@@ -162,11 +162,11 @@ export function createMacControl(deps: MacControlDeps) {
   }
 
   /** A card nobody answered is an outcome the bot explains, not a failed step, so its turn is not stopped as a tool failure. */
-  const notAllowed = (no: string): MacToolResult => (no === MAC_ASK_UNANSWERED_TEXT ? { content: [{ type: "text", text: no }] } : macErrorResult(no));
+  const notAllowed = (no: string): MacToolResult => (no === MAC_ASK_UNANSWERED_TEXT ? { content: [{ type: "text", text: no }] } : macErrorResult(forPlatform(no, policy.platform)));
 
   /** null once the person allowed it on a card, else what the bot is told. */
   async function askFirst(bot: MacBot, turn: Turn, tool: CloudMacToolName | "mac_screen", args: Record<string, unknown>, reason: string, assertActive: () => void): Promise<string | null> {
-    const answer = await cloud!.approve(bot, turn, tool, args, reason);
+    const answer = await cloud!.approve(bot, turn, tool, args, reason, policy.platform);
     assertActive();
     if (answer !== null && typeof answer === "object") allowTask(turn);
     return typeof answer === "string" ? answer : allowed(deps.bot(turn.botId), turn);
