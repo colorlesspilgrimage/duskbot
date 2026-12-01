@@ -7,6 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { computerProfile, servesComputerJobs } from "./computer-platform.mjs";
 
 export const OUTPUT_TAIL = 200 * 1024;
 const READ_MAX = 262_144;
@@ -16,13 +17,12 @@ const LIST_MAX = 500;
 const KILL_GRACE_MS = 3000;
 const DOWNLOAD_MAX = 2 * 1024 ** 3;
 
-/** the tools are written for macOS (zsh, open, screencapture, and the bots are told it is a Mac), so only a Mac serves them */
-export const servesMacJobs = (platform = process.platform) => platform === "darwin";
+export const servesMacJobs = servesComputerJobs;
 
 export function macLogFile(home = homedir(), env = process.env) {
   // a dev or test run: its own logs folder (dev-log-dir.mjs), never the installed app's
   if (env.DUSK_LOG_DIR) return path.join(env.DUSK_LOG_DIR, "mac-control.log");
-  return path.join(home, "Library", "Logs", "Dusk Bot", "mac-control.log");
+  return path.join(computerProfile().logDir(home, env), "mac-control.log");
 }
 
 /** `~`, `~/x` and relative paths start at the home folder */
@@ -54,7 +54,7 @@ function tail() {
   };
 }
 
-export function runShell(command, { cwd, timeoutMs, shell = "/bin/zsh", spawnImpl = spawn, signal: abort }) {
+export function runShell(command, { cwd, timeoutMs, shell = computerProfile().shell, spawnImpl = spawn, signal: abort }) {
   return new Promise((resolve) => {
     const output = tail();
     let timedOut = false, stopped = false, killer = null;
@@ -127,11 +127,12 @@ export function jobSummary(job) {
 /**
  * @param {{ home?: string, shell?: string, log?(line: string): void, now?(): Date, spawnImpl?: typeof spawn,
  *   screenshot?(): Promise<{ data: string, mimeType: string }>, opener?(args: string[]): Promise<unknown>,
- *   fetch?: typeof fetch, source?: string, defaultCwd?(): string }} [options] `source` starts each log line ("cloud");
+ *   fetch?: typeof fetch, source?: string, defaultCwd?(): string, platform?: string }} [options] `source` starts each log line ("cloud");
  *   `defaultCwd` is where mac_exec runs without a cwd (the home folder otherwise).
  */
 export function createMacExecutor(options = {}) {
   const home = options.home ?? homedir();
+  const profile = computerProfile(options.platform);
   const logFile = macLogFile(home);
   const at = (value) => resolveMacPath(value, home);
   let logReady = null;
@@ -196,9 +197,11 @@ export function createMacExecutor(options = {}) {
       const url = /^[a-z][a-z0-9+.-]*:/i.test(target) && !target.startsWith("/");
       const file = url ? null : at(target);
       const found = file ? await exists(file) : null;
+      const { opener } = profile;
+      if (!opener.opensApps && (a.app || (!url && !found))) throw new Error("this computer opens files and links only; start an app with mac_exec");
       const args = a.app ? ["-a", String(a.app), ...(url ? [target] : found ? [file] : [])]
         : url ? [target] : found ? [file] : ["-a", target];
-      try { await (options.opener ?? ((list) => run("/usr/bin/open", list)))(args); }
+      try { await (options.opener ?? ((list) => run(opener.file, list)))(args); }
       catch (error) { throw new Error(String(error?.stderr || error?.message || error).trim().split("\n")[0] || "macOS could not open it"); }
       return { text: `opened ${a.app ? `${target} with ${a.app}` : url ? target : found ? file : `the app ${target}`}` };
     },
@@ -241,12 +244,18 @@ export function createMacExecutor(options = {}) {
     },
     async mac_screenshot() {
       if (options.screenshot) return { text: "screenshot of the main screen", image: await options.screenshot() };
+      const { screenshots, screenshotDenied } = profile;
       const file = path.join(tmpdir(), `dusk-mac-${randomBytes(6).toString("hex")}.jpg`);
       try {
-        try { await run("/usr/sbin/screencapture", ["-x", "-t", "jpg", file]); }
-        catch { throw new Error("macOS did not allow a screenshot: allow Dusk Bot under System Settings > Privacy & Security > Screen Recording"); }
-        await run("/usr/bin/sips", ["-Z", "1600", file]).catch(() => {});
-        return { text: "screenshot of the main screen", image: { data: (await fsp.readFile(file)).toString("base64"), mimeType: "image/jpeg" } };
+        let taken = null;
+        for (const program of screenshots) {
+          try { await run(program.file, program.args(file)); taken = program; break; } catch { /* the next program */ }
+        }
+        if (!taken) throw new Error(screenshotDenied);
+        if (taken.shrink) await run(taken.shrink.file, taken.shrink.args(file)).catch(() => {});
+        const bytes = await fsp.readFile(file);
+        const png = bytes.subarray(0, 4).toString("hex") === "89504e47";
+        return { text: "screenshot of the main screen", image: { data: bytes.toString("base64"), mimeType: png ? "image/png" : "image/jpeg" } };
       } finally { await fsp.rm(file, { force: true }); }
     },
   };
