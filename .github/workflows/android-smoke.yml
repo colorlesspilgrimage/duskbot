@@ -30,6 +30,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Maven Central answers hosted runners with 429 now and then; cached dependencies skip most requests
+          cache: gradle
+          cache-dependency-path: |
+            apps/mobile/android/**/*.gradle*
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
       - run: pnpm install --frozen-lockfile
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
