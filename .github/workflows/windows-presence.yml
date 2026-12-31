@@ -6,6 +6,9 @@ name: Windows presence check
 on:
   workflow_dispatch:
   push:
+    # main only: a pull request's branch push already runs this job through
+    # the pull_request trigger, so an unfiltered push ran it twice per push.
+    branches: [main]
     paths:
       - electron/user-presence*.mjs
       - electron/windows-hello*.mjs

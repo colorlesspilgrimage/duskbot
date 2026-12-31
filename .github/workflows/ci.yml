@@ -76,6 +76,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-scope.mjs
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - name: Verify CI selection and documentation references
         run: pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts
@@ -140,6 +152,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - name: Prepare Electron test runtime
         # Electron lazily downloads its runtime on first import. Resolve it
@@ -192,6 +216,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - name: Eval suite typecheck (standalone tsconfig)
         # The root typecheck builds src and server only; evals carries its
@@ -241,6 +277,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:packaged-server
 
@@ -257,6 +305,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - name: Smoke the staged Windows CUA host (no computer actions)
         timeout-minutes: 5
@@ -280,6 +340,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - name: Prepare Electron test runtime
         run: node --input-type=commonjs -e "require('electron')"
@@ -365,6 +437,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - run: pnpm broker:check
       - run: pnpm broker:test
@@ -439,6 +523,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - name: Let Chrome build its sandbox on this runner
         # Ubuntu 24.04's AppArmor profile blocks unprivileged user namespaces,
@@ -534,6 +630,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - name: Let Chrome build its sandbox on this runner
         if: runner.os == 'Linux'
@@ -564,6 +672,18 @@ jobs:
         run: >-
           sudo apt-get update && sudo apt-get install -y
           at-spi2-core dbus-x11 desktop-file-utils libxi6 libxkbcommon0 squashfs-tools x11-utils xdotool xvfb
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - name: Stage the pinned CUA runtime
         run: pnpm build:cua:linux
@@ -640,6 +760,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Reuse the Electron download cache
+        # The pnpm store cache carries the packages, not the dist zips
+        # electron's postinstall downloads; @electron/get keeps those zips in
+        # its cache dir (one path per OS), so restore them before the install.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-electron-
       - run: pnpm install --frozen-lockfile
       - name: Let Chrome build its sandbox on this runner, and give it a display
         # Ubuntu 24.04 restricts unprivileged user namespaces; Chrome's own
